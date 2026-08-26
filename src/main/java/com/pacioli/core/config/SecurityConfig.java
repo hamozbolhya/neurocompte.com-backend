@@ -49,6 +49,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/analytics/**").hasAuthority("PACIOLI")
                         .requestMatchers("/ws").permitAll() // Allow initial handshake
                         .requestMatchers("/topic/**").authenticated()
+                        .requestMatchers("/actuator", "/actuator/**").permitAll()
                         .anyRequest().authenticated()
                 )
                 .logout(logout -> logout

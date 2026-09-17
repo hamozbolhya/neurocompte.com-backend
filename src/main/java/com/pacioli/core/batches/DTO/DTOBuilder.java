@@ -42,11 +42,12 @@ public class DTOBuilder {
             log.debug("Piece {} — building DTO from {} ecritures", piece.getId(), ecrituresNode.size());
 
             JsonNode firstEntry = ecrituresNode.get(0);
+            JsonNode metadataNode = extractMetadata(aiResponse);
 
             // Apply currency conversion using dedicated service
             JsonNode convertedEcritures = currencyConversionService.convertEcrituresCurrency(ecrituresNode, piece);
 
-            return buildPieceDTOFromData(piece, convertedEcritures, firstEntry);
+            return buildPieceDTOFromData(piece, convertedEcritures, firstEntry, metadataNode);
 
         } catch (Exception e) {
             log.error("💥 Error building PieceDTO: {}", e.getMessage(), e);
@@ -98,8 +99,32 @@ public class DTOBuilder {
         return null;
     }
 
+    private JsonNode extractMetadata(JsonNode normalizedResponse) {
+        if (normalizedResponse == null || normalizedResponse.isArray()) {
+            return null;
+        }
+        if (normalizedResponse.has("Metadata")) {
+            return normalizedResponse.get("Metadata");
+        }
+        if (normalizedResponse.has("metadata")) {
+            return normalizedResponse.get("metadata");
+        }
+        if (normalizedResponse.has("outputText") && baseDTOBuilder != null && baseDTOBuilder.objectMapper != null) {
+            try {
+                String outputText = baseDTOBuilder.cleanMarkdownCodeFences(normalizedResponse.get("outputText").asText());
+                JsonNode parsedOutput = baseDTOBuilder.objectMapper.readTree(outputText);
+                if (parsedOutput != null && parsedOutput != normalizedResponse) {
+                    return extractMetadata(parsedOutput);
+                }
+            } catch (Exception e) {
+                log.trace("Could not extract Metadata from outputText: {}", e.getMessage());
+            }
+        }
+        return null;
+    }
 
-    private PieceDTO buildPieceDTOFromData(Piece piece, JsonNode convertedEcritures, JsonNode firstEntry) {
+
+    private PieceDTO buildPieceDTOFromData(Piece piece, JsonNode convertedEcritures, JsonNode firstEntry, JsonNode metadata) {
         PieceDTO pieceDTO = new PieceDTO();
 
         try {
@@ -115,14 +140,10 @@ public class DTOBuilder {
             pieceDTO.setIsForced(piece.getIsForced());
 
             // Set facture data
-            pieceDTO.setFactureData(factureDataBuilder.buildFactureData(firstEntry));
+            pieceDTO.setFactureData(factureDataBuilder.buildFactureData(firstEntry, metadata));
 
             // Set ecritures
             pieceDTO.setEcritures(ecritureBuilder.buildEcritures(convertedEcritures));
-
-            if (firstEntry != null) {
-                pieceDTO.setFactureData(factureDataBuilder.buildFactureData(firstEntry));
-            }
             // Set currency information
             pieceDTO.setAiCurrency(piece.getAiCurrency());
             pieceDTO.setAiAmount(piece.getAiAmount());

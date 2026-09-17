@@ -104,7 +104,12 @@ public interface EcritureRepository extends JpaRepository<Ecriture, Long> {
                     l.usdCredit,
                     fd.usdTotalTTC,
                     fd.usdTotalHT,
-                    fd.usdTotalTVA
+                    fd.usdTotalTVA,
+                    fd.dueDate,
+                    COALESCE(l.convertedCurrency, l.originalCurrency, fd.devise, p.aiCurrency),
+                    fd.taxRatesDisplay,
+                    fd.taxBasesDisplay,
+                    fd.taxAmountsDisplay
                 )
                 FROM Ecriture e
                 JOIN e.piece p 

@@ -16,6 +16,11 @@ public class FactureDataDTO {
     private String tier;
     private String ice;
     private String devise;
+    private String dueDate;
+    private String taxRatesDisplay;
+    private String taxBasesDisplay;
+    private String taxAmountsDisplay;
+    private Boolean metadataPresent;
 
     // Exchange rate information
     private Double exchangeRate;

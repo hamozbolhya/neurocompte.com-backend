@@ -3,7 +3,9 @@ package com.pacioli.core.batches.processors;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.pacioli.core.DTO.FactureDataDTO;
 import com.pacioli.core.batches.DTO.BaseDTOBuilder;
+import com.pacioli.core.utils.MoneyCalculator;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -17,38 +19,40 @@ import java.util.regex.Pattern;
 public class FactureDataBuilder extends BaseDTOBuilder {
 
     private static final Pattern NUMBER_PATTERN = Pattern.compile("[-+]?\\d+(?:\\.\\d+)?");
-    private static final int MONEY_SCALE = 2;
     private static final int RATE_SCALE = 10;
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
 
+    @Autowired
+    private InvoiceMetadataMapper invoiceMetadataMapper;
+
     public FactureDataDTO buildFactureData(JsonNode entry) {
+        return buildFactureData(entry, null);
+    }
+
+    public FactureDataDTO buildFactureData(JsonNode entry, JsonNode metadata) {
         FactureDataDTO factureData = new FactureDataDTO();
 
         try {
-            // Set invoice number
             factureData.setInvoiceNumber(extractInvoiceNumber(entry));
-            // ✅ IMPORTANT: Make sure this uses the entry parameter
-            setInvoiceDate(factureData, entry);
-            // Set invoice date
             setInvoiceDate(factureData, entry);
 
-            // Set total amounts
-            Double extractedTvaRate = extractTVARate(entry);
-            setTotalAmounts(factureData, entry, extractedTvaRate);
-            factureData.setTaxRate(resolveTaxRate(extractedTvaRate, factureData));
+            if (invoiceMetadataMapper.hasMetadata(metadata)) {
+                invoiceMetadataMapper.apply(metadata, factureData);
+            } else {
+                Double extractedTvaRate = extractTVARate(entry);
+                setTotalAmounts(factureData, entry, extractedTvaRate);
+                factureData.setTaxRate(resolveTaxRate(extractedTvaRate, factureData));
+            }
 
-            // Set currency information
             setCurrencyInformation(factureData, entry);
-
-            // Set conversion information
             setConversionInformation(factureData, entry);
 
-            log.info("✅ Built FactureData DTO: invoiceNumber={}, currency={}",
-                    factureData.getInvoiceNumber(), factureData.getDevise());
+            log.info("✅ Built FactureData DTO: invoiceNumber={}, currency={}, metadata={}",
+                    factureData.getInvoiceNumber(), factureData.getDevise(),
+                    Boolean.TRUE.equals(factureData.getMetadataPresent()));
 
         } catch (Exception e) {
             log.error("❌ Error building FactureData: {}", e.getMessage());
-            // Set minimal safe data
             factureData.setInvoiceNumber("ERROR-" + System.currentTimeMillis());
             factureData.setDevise("USD");
         }
@@ -157,7 +161,7 @@ public class FactureDataBuilder extends BaseDTOBuilder {
     }
 
     private void setTotalAmounts(FactureDataDTO factureData, JsonNode entry, Double tvaRate) {
-        // Set total TTC
+        // Legacy path only: pieces without Metadata.
         if (entry.has("TotalTTC")) {
             factureData.setTotalTTC(parseDoubleSafely(entry, "TotalTTC"));
         } else {
@@ -166,7 +170,6 @@ public class FactureDataBuilder extends BaseDTOBuilder {
             factureData.setTotalTTC(Math.max(debit, credit));
         }
 
-        // Set total HT
         if (entry.has("TotalHT")) {
             factureData.setTotalHT(parseDoubleSafely(entry, "TotalHT"));
         }
@@ -176,20 +179,21 @@ public class FactureDataBuilder extends BaseDTOBuilder {
         }
 
         if (factureData.getTotalTTC() != null && tvaRate != null) {
-            BigDecimal totalTTC = toBigDecimal(factureData.getTotalTTC());
-            BigDecimal totalTVA = calculateTvaFromTtc(totalTTC, toBigDecimal(tvaRate));
-            BigDecimal totalHT = calculateHtFromTtc(totalTTC, toBigDecimal(tvaRate));
-            factureData.setTotalTVA(toMoneyDouble(totalTVA));
-            factureData.setTotalHT(toMoneyDouble(totalHT));
+            BigDecimal totalTTC = MoneyCalculator.fromDouble(factureData.getTotalTTC());
+            factureData.setTotalTVA(MoneyCalculator.toDouble(
+                    MoneyCalculator.tvaFromTtc(totalTTC, MoneyCalculator.fromDouble(tvaRate))));
+            factureData.setTotalHT(MoneyCalculator.toDouble(
+                    MoneyCalculator.htFromTtc(totalTTC, MoneyCalculator.fromDouble(tvaRate))));
         } else if (factureData.getTotalHT() == null && factureData.getTotalTTC() != null && factureData.getTotalTVA() != null) {
-            BigDecimal totalHT = toBigDecimal(factureData.getTotalTTC()).subtract(toBigDecimal(factureData.getTotalTVA()));
-            factureData.setTotalHT(toMoneyDouble(totalHT));
+            factureData.setTotalHT(MoneyCalculator.toDouble(MoneyCalculator.subtract(
+                    MoneyCalculator.fromDouble(factureData.getTotalTTC()),
+                    MoneyCalculator.fromDouble(factureData.getTotalTVA()))));
         }
 
-        // Set total TVA
         if (factureData.getTotalTTC() != null && factureData.getTotalHT() != null && factureData.getTotalTVA() == null) {
-            BigDecimal totalTVA = toBigDecimal(factureData.getTotalTTC()).subtract(toBigDecimal(factureData.getTotalHT()));
-            factureData.setTotalTVA(toMoneyDouble(totalTVA));
+            factureData.setTotalTVA(MoneyCalculator.toDouble(MoneyCalculator.subtract(
+                    MoneyCalculator.fromDouble(factureData.getTotalTTC()),
+                    MoneyCalculator.fromDouble(factureData.getTotalHT()))));
         }
     }
 
@@ -213,15 +217,15 @@ public class FactureDataBuilder extends BaseDTOBuilder {
 
     private Double computeTaxRateFromAmounts(FactureDataDTO factureData) {
         if (factureData.getTotalTVA() != null && factureData.getTotalTTC() != null && factureData.getTotalTTC() != 0) {
-            return normalizeTaxRate(toBigDecimal(factureData.getTotalTVA())
+            return normalizeTaxRate(MoneyCalculator.fromDouble(factureData.getTotalTVA())
                     .multiply(ONE_HUNDRED)
-                    .divide(toBigDecimal(factureData.getTotalTTC()), RATE_SCALE, RoundingMode.HALF_UP)
+                    .divide(MoneyCalculator.fromDouble(factureData.getTotalTTC()), RATE_SCALE, RoundingMode.HALF_UP)
                     .doubleValue());
         }
 
         if (factureData.getTotalTTC() != null && factureData.getTotalHT() != null && factureData.getTotalTTC() != 0) {
-            BigDecimal totalTTC = toBigDecimal(factureData.getTotalTTC());
-            BigDecimal totalHT = toBigDecimal(factureData.getTotalHT());
+            BigDecimal totalTTC = MoneyCalculator.fromDouble(factureData.getTotalTTC());
+            BigDecimal totalHT = MoneyCalculator.fromDouble(factureData.getTotalHT());
             if (totalHT.compareTo(BigDecimal.ZERO) == 0) {
                 return null;
             }
@@ -233,25 +237,6 @@ public class FactureDataBuilder extends BaseDTOBuilder {
         }
 
         return null;
-    }
-
-    private BigDecimal calculateHtFromTtc(BigDecimal totalTTC, BigDecimal taxRate) {
-        BigDecimal divisor = BigDecimal.ONE.add(taxRate.divide(ONE_HUNDRED, RATE_SCALE, RoundingMode.HALF_UP));
-        return totalTTC.divide(divisor, MONEY_SCALE, RoundingMode.HALF_UP);
-    }
-
-    private BigDecimal calculateTvaFromTtc(BigDecimal totalTTC, BigDecimal taxRate) {
-        return totalTTC
-                .multiply(taxRate)
-                .divide(ONE_HUNDRED, MONEY_SCALE, RoundingMode.HALF_UP);
-    }
-
-    private BigDecimal toBigDecimal(Double value) {
-        return BigDecimal.valueOf(value == null ? 0 : value);
-    }
-
-    private Double toMoneyDouble(BigDecimal value) {
-        return value.setScale(MONEY_SCALE, RoundingMode.HALF_UP).doubleValue();
     }
 
     private void setCurrencyInformation(FactureDataDTO factureData, JsonNode entry) {
@@ -279,13 +264,19 @@ public class FactureDataBuilder extends BaseDTOBuilder {
             factureData.setExchangeRate(rate);
 
             if (factureData.getTotalTTC() != null) {
-                factureData.setConvertedTotalTTC(toMoneyDouble(toBigDecimal(factureData.getTotalTTC()).multiply(toBigDecimal(rate))));
+                factureData.setConvertedTotalTTC(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                        MoneyCalculator.fromDouble(factureData.getTotalTTC()),
+                        MoneyCalculator.fromDouble(rate))));
             }
             if (factureData.getTotalHT() != null) {
-                factureData.setConvertedTotalHT(toMoneyDouble(toBigDecimal(factureData.getTotalHT()).multiply(toBigDecimal(rate))));
+                factureData.setConvertedTotalHT(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                        MoneyCalculator.fromDouble(factureData.getTotalHT()),
+                        MoneyCalculator.fromDouble(rate))));
             }
             if (factureData.getTotalTVA() != null) {
-                factureData.setConvertedTotalTVA(toMoneyDouble(toBigDecimal(factureData.getTotalTVA()).multiply(toBigDecimal(rate))));
+                factureData.setConvertedTotalTVA(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                        MoneyCalculator.fromDouble(factureData.getTotalTVA()),
+                        MoneyCalculator.fromDouble(rate))));
             }
         }
 

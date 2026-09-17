@@ -55,6 +55,13 @@ public class EcritureExportDTO {
     private Double usdTotalHT;
     private Double usdTotalTVA;
 
+    // Piece-level metadata used by Excel export (columns L-U)
+    private String dueDate;
+    private String currency;
+    private String taxRates;
+    private String taxBases;
+    private String taxAmounts;
+
     // Original constructor
     public EcritureExportDTO(
             String uniqueEntryNumber,
@@ -137,6 +144,92 @@ public class EcritureExportDTO {
             Double usdTotalHT,
             Double usdTotalTVA
     ) {
+        this(
+                uniqueEntryNumber,
+                entryDate,
+                journalName,
+                pieceFilename,
+                accountLabel,
+                accountNumber,
+                lineLabel,
+                debit,
+                credit,
+                invoiceNumber,
+                invoiceDate,
+                totalTTC,
+                totalHT,
+                totalTVA,
+                taxRate,
+                tier,
+                ice,
+                debitTotal,
+                creditTotal,
+                originalCurrency,
+                convertedCurrency,
+                exchangeRate,
+                exchangeRateDate,
+                originalDebit,
+                originalCredit,
+                convertedDebit,
+                convertedCredit,
+                convertedTotalTTC,
+                convertedTotalHT,
+                convertedTotalTVA,
+                usdDebit,
+                usdCredit,
+                usdTotalTTC,
+                usdTotalHT,
+                usdTotalTVA,
+                null,
+                null,
+                null,
+                null,
+                null
+        );
+    }
+
+    public EcritureExportDTO(
+            String uniqueEntryNumber,
+            LocalDate entryDate,
+            String journalName,
+            String pieceFilename,
+            String accountLabel,
+            String accountNumber,
+            String lineLabel,
+            Double debit,
+            Double credit,
+            String invoiceNumber,
+            Date invoiceDate,
+            Double totalTTC,
+            Double totalHT,
+            Double totalTVA,
+            Double taxRate,
+            String tier,
+            String ice,
+            Double debitTotal,
+            Double creditTotal,
+            String originalCurrency,
+            String convertedCurrency,
+            Double exchangeRate,
+            LocalDate exchangeRateDate,
+            Double originalDebit,
+            Double originalCredit,
+            Double convertedDebit,
+            Double convertedCredit,
+            Double convertedTotalTTC,
+            Double convertedTotalHT,
+            Double convertedTotalTVA,
+            Double usdDebit,
+            Double usdCredit,
+            Double usdTotalTTC,
+            Double usdTotalHT,
+            Double usdTotalTVA,
+            String dueDate,
+            String currency,
+            String taxRates,
+            String taxBases,
+            String taxAmounts
+    ) {
         // Initialize original fields
         this.uniqueEntryNumber = uniqueEntryNumber;
         this.entryDate = entryDate;
@@ -175,5 +268,10 @@ public class EcritureExportDTO {
         this.usdTotalTTC = usdTotalTTC;
         this.usdTotalHT = usdTotalHT;
         this.usdTotalTVA = usdTotalTVA;
+        this.dueDate = dueDate;
+        this.currency = currency;
+        this.taxRates = taxRates;
+        this.taxBases = taxBases;
+        this.taxAmounts = taxAmounts;
     }
 }

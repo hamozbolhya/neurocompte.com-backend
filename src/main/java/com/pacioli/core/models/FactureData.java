@@ -33,6 +33,19 @@ public class FactureData {
     private String tier;             // Tiers (client ou fournisseur)
     private String ice;              // ICE
     private String devise;           // Original currency
+    private String dueDate;          // Metadata.DueDate (AI format, e.g. 02/07/2026)
+
+    @Column(name = "tax_rates_display", columnDefinition = "TEXT")
+    private String taxRatesDisplay;  // Metadata.TaxBreakdown TVARate joined by " ; "
+
+    @Column(name = "tax_bases_display", columnDefinition = "TEXT")
+    private String taxBasesDisplay;  // Metadata.TaxBreakdown BaseAmount joined by " ; "
+
+    @Column(name = "tax_amounts_display", columnDefinition = "TEXT")
+    private String taxAmountsDisplay; // Metadata.TaxBreakdown TaxAmount joined by " ; "
+
+    @Column(name = "metadata_present")
+    private Boolean metadataPresent = false;
 
     // ADD THESE NEW FIELDS FOR EXACT PRECISION
     @Column(name = "total_ttc_exact")

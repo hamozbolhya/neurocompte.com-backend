@@ -87,6 +87,7 @@ public class AIResponseNormalizer {
                     normalized.set("ecritures", parsedOutput);
                 }
 
+                copyMetadata(parsedOutput, normalized);
                 normalized.put("isBankStatement", false);
                 log.info("📄 Normalized invoice response from outputText");
                 return normalized;
@@ -99,6 +100,7 @@ public class AIResponseNormalizer {
                 } else {
                     normalized.set("ecritures", invoiceResponse.get("Ecritures"));
                 }
+                copyMetadata(invoiceResponse, normalized);
                 normalized.put("isBankStatement", false);
                 log.info("📄 Normalized invoice response (direct ecritures)");
                 return normalized;
@@ -110,6 +112,19 @@ public class AIResponseNormalizer {
 
         // If normalization fails, return original
         return invoiceResponse;
+    }
+
+    private void copyMetadata(JsonNode source, ObjectNode target) {
+        if (source == null || target == null || source.isArray()) {
+            return;
+        }
+        JsonNode metadata = source.get("Metadata");
+        if (metadata == null) {
+            metadata = source.get("metadata");
+        }
+        if (metadata != null && !metadata.isNull()) {
+            target.set("Metadata", metadata);
+        }
     }
 
     // Clean markdown code fences

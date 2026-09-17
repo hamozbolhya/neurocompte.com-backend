@@ -2,11 +2,14 @@ package com.pacioli.core.services.serviceImp.pieces;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pacioli.core.DTO.FactureDataDTO;
+import com.pacioli.core.batches.processors.InvoiceMetadataMapper;
 import com.pacioli.core.enums.PieceStatus;
 import com.pacioli.core.models.*;
 import com.pacioli.core.repositories.*;
 import com.pacioli.core.services.serviceImp.AccountCreationService;
 import com.pacioli.core.services.serviceImp.DuplicateDetectionService;
+import com.pacioli.core.utils.MoneyCalculator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
@@ -33,7 +36,6 @@ public class PieceProcessingService {
 
     private static final String DEFAULT_DEVISE = "MAD";
     private static final Pattern NUMBER_PATTERN = Pattern.compile("[-+]?\\d+(?:\\.\\d+)?");
-    private static final int MONEY_SCALE = 2;
     private static final int RATE_SCALE = 10;
     private static final BigDecimal ONE_HUNDRED = BigDecimal.valueOf(100);
 
@@ -45,6 +47,7 @@ public class PieceProcessingService {
     private final AccountRepository accountRepository;
     private final JournalRepository journalRepository;
     private final AccountCreationService accountCreationService;
+    private final InvoiceMetadataMapper invoiceMetadataMapper;
     private final ObjectMapper objectMapper;
 
     public PieceProcessingService(PieceRepository pieceRepository,
@@ -56,6 +59,7 @@ public class PieceProcessingService {
                                   JournalRepository journalRepository,
                                   AccountCreationService accountCreationService,
                                   DuplicateDetectionService duplicateDetectionService,
+                                  InvoiceMetadataMapper invoiceMetadataMapper,
                                   ObjectMapper objectMapper) {
         this.pieceRepository = pieceRepository;
         this.factureDataRepository = factureDataRepository;
@@ -65,6 +69,7 @@ public class PieceProcessingService {
         this.accountRepository = accountRepository;
         this.journalRepository = journalRepository;
         this.accountCreationService = accountCreationService;
+        this.invoiceMetadataMapper = invoiceMetadataMapper;
         this.objectMapper = objectMapper;
     }
 
@@ -117,58 +122,63 @@ public class PieceProcessingService {
 
         factureData.setPiece(piece);
 
-        // Parse original AI response to get exact string values
-        try {
-            String responseText = originalAiResponse.asText();
-            JsonNode parsedOriginal = objectMapper.readTree(responseText);
-            JsonNode originalEcritures = parseOriginalAiResponse(originalAiResponse);
-            if (originalEcritures == null) {
-                originalEcritures = parsedOriginal.get("Ecritures");
+        applyMetadataFromOriginalResponse(factureData, originalAiResponse);
+
+        // Parse original AI response to get exact string values (legacy entries without Metadata)
+        if (!Boolean.TRUE.equals(factureData.getMetadataPresent())) {
+            try {
+                String responseText = originalAiResponse.asText();
+                JsonNode parsedOriginal = objectMapper.readTree(responseText);
+                JsonNode originalEcritures = parseOriginalAiResponse(originalAiResponse);
+                if (originalEcritures == null) {
+                    originalEcritures = parsedOriginal.get("Ecritures");
+                }
+
+                if (originalEcritures != null && originalEcritures.isArray() && originalEcritures.size() > 0) {
+                    JsonNode firstEntry = originalEcritures.get(0);
+
+                    if (firstEntry.has("TotalTTC")) {
+                        factureData.setTotalTTCExact(firstEntry.get("TotalTTC").asText());
+                    }
+                    if (firstEntry.has("TotalHT")) {
+                        factureData.setTotalHTExact(firstEntry.get("TotalHT").asText());
+                    }
+                    if (firstEntry.has("TotalTVA")) {
+                        factureData.setTotalTVAExact(firstEntry.get("TotalTVA").asText());
+                    }
+
+                    BigDecimal totalDebit = BigDecimal.ZERO;
+                    BigDecimal totalCredit = BigDecimal.ZERO;
+
+                    for (JsonNode entry : originalEcritures) {
+                        String debitStr = entry.get("DebitAmt").asText("0");
+                        String creditStr = entry.get("CreditAmt").asText("0");
+
+                        BigDecimal debit = new BigDecimal(debitStr.replace(",", "."));
+                        BigDecimal credit = new BigDecimal(creditStr.replace(",", "."));
+
+                        totalDebit = totalDebit.add(debit);
+                        totalCredit = totalCredit.add(credit);
+                    }
+
+                    if (totalDebit.compareTo(totalCredit) != 0) {
+                        log.warn("❗ Imbalanced accounting: Debit={} ≠ Credit={}", totalDebit, totalCredit);
+                    } else {
+                        log.info("✅ Accounting is balanced: {} = {}", totalDebit, totalCredit);
+                    }
+                }
+            } catch (Exception e) {
+                log.error("❌ Error processing original AI response for piece {}: {}", piece.getId(), e.getMessage(), e);
             }
 
-            if (originalEcritures != null && originalEcritures.isArray() && originalEcritures.size() > 0) {
-                JsonNode firstEntry = originalEcritures.get(0);
-
-                // Set amounts using exact precision from original AI response
-                if (firstEntry.has("TotalTTC")) {
-                    factureData.setTotalTTCExact(firstEntry.get("TotalTTC").asText());
-                }
-                if (firstEntry.has("TotalHT")) {
-                    factureData.setTotalHTExact(firstEntry.get("TotalHT").asText());
-                }
-                if (firstEntry.has("TotalTVA")) {
-                    factureData.setTotalTVAExact(firstEntry.get("TotalTVA").asText());
-                }
-
-                // Validate accounting balance using BigDecimal
-                BigDecimal totalDebit = BigDecimal.ZERO;
-                BigDecimal totalCredit = BigDecimal.ZERO;
-
-                for (JsonNode entry : originalEcritures) {
-                    String debitStr = entry.get("DebitAmt").asText("0");
-                    String creditStr = entry.get("CreditAmt").asText("0");
-
-                    BigDecimal debit = new BigDecimal(debitStr.replace(",", "."));
-                    BigDecimal credit = new BigDecimal(creditStr.replace(",", "."));
-
-                    totalDebit = totalDebit.add(debit);
-                    totalCredit = totalCredit.add(credit);
-                }
-
-                if (totalDebit.compareTo(totalCredit) != 0) {
-                    log.warn("❗ Imbalanced accounting: Debit={} ≠ Credit={}", totalDebit, totalCredit);
-                } else {
-                    log.info("✅ Accounting is balanced: {} = {}", totalDebit, totalCredit);
-                }
-            }
-        } catch (Exception e) {
-            log.error("❌ Error processing original AI response for piece {}: {}", piece.getId(), e.getMessage(), e);
+            normalizeFactureAmounts(factureData);
+        } else {
+            setExactAmountsFromParsedTotals(factureData);
         }
 
-        normalizeFactureAmounts(factureData);
-
-        // Set ICE if missing
-        if (factureData.getIce() == null || factureData.getIce().isEmpty()) {
+        // Set ICE from dossier only for pieces without Metadata
+        if (!Boolean.TRUE.equals(factureData.getMetadataPresent())
+                && (factureData.getIce() == null || factureData.getIce().isEmpty())) {
             try {
                 Dossier dossier = piece.getDossier();
                 if (dossier != null && dossier.getICE() != null) {
@@ -187,14 +197,17 @@ public class PieceProcessingService {
             factureData.setConvertedCurrency(piece.getConvertedCurrency());
             factureData.setExchangeRateDate(piece.getExchangeRateDate());
 
-            double rate = piece.getExchangeRate();
+            BigDecimal rate = MoneyCalculator.fromDouble(piece.getExchangeRate());
 
             if (factureData.getTotalTTC() != null && factureData.getConvertedTotalTTC() == null)
-                factureData.setConvertedTotalTTC(factureData.getTotalTTC() * rate);
+                factureData.setConvertedTotalTTC(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                        MoneyCalculator.fromDouble(factureData.getTotalTTC()), rate)));
             if (factureData.getTotalHT() != null && factureData.getConvertedTotalHT() == null)
-                factureData.setConvertedTotalHT(factureData.getTotalHT() * rate);
+                factureData.setConvertedTotalHT(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                        MoneyCalculator.fromDouble(factureData.getTotalHT()), rate)));
             if (factureData.getTotalTVA() != null && factureData.getConvertedTotalTVA() == null)
-                factureData.setConvertedTotalTVA(factureData.getTotalTVA() * rate);
+                factureData.setConvertedTotalTVA(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                        MoneyCalculator.fromDouble(factureData.getTotalTVA()), rate)));
         }
 
         updateConvertedFactureAmounts(factureData);
@@ -208,6 +221,12 @@ public class PieceProcessingService {
             existing.setInvoiceNumber(factureData.getInvoiceNumber());
             existing.setInvoiceDate(factureData.getInvoiceDate());
             existing.setIce(factureData.getIce());
+            existing.setTier(factureData.getTier());
+            existing.setDueDate(factureData.getDueDate());
+            existing.setTaxRatesDisplay(factureData.getTaxRatesDisplay());
+            existing.setTaxBasesDisplay(factureData.getTaxBasesDisplay());
+            existing.setTaxAmountsDisplay(factureData.getTaxAmountsDisplay());
+            existing.setMetadataPresent(factureData.getMetadataPresent());
             existing.setExchangeRate(factureData.getExchangeRate());
             existing.setOriginalCurrency(factureData.getOriginalCurrency());
             existing.setConvertedCurrency(factureData.getConvertedCurrency());
@@ -412,6 +431,104 @@ public class PieceProcessingService {
         }
     }
 
+    private void applyMetadataFromOriginalResponse(FactureData factureData, JsonNode originalAiResponse) {
+        JsonNode metadata = findMetadataNode(originalAiResponse);
+        if (!invoiceMetadataMapper.hasMetadata(metadata)) {
+            return;
+        }
+
+        FactureDataDTO dto = new FactureDataDTO();
+        dto.setInvoiceNumber(factureData.getInvoiceNumber());
+        dto.setInvoiceDate(factureData.getInvoiceDate());
+        dto.setDevise(factureData.getDevise());
+        dto.setTotalTTC(factureData.getTotalTTC());
+        dto.setTotalHT(factureData.getTotalHT());
+        dto.setTotalTVA(factureData.getTotalTVA());
+        dto.setTaxRate(factureData.getTaxRate());
+        dto.setTier(factureData.getTier());
+        dto.setIce(factureData.getIce());
+        dto.setDueDate(factureData.getDueDate());
+        dto.setTaxRatesDisplay(factureData.getTaxRatesDisplay());
+        dto.setTaxBasesDisplay(factureData.getTaxBasesDisplay());
+        dto.setTaxAmountsDisplay(factureData.getTaxAmountsDisplay());
+
+        invoiceMetadataMapper.apply(metadata, dto);
+        copyMetadataFields(dto, factureData);
+
+        String ttcRaw = textOrNull(metadata, "TotalAmountIncludingTax");
+        String htRaw = textOrNull(metadata, "TotalAmountExcludingTax");
+        BigDecimal ttc = MoneyCalculator.parseAmount(ttcRaw);
+        BigDecimal ht = MoneyCalculator.parseAmount(htRaw);
+        if (ttc != null) {
+            factureData.setTotalTTCExact(MoneyCalculator.toExactString(ttc));
+        }
+        if (ht != null) {
+            factureData.setTotalHTExact(MoneyCalculator.toExactString(ht));
+        }
+        if (dto.getTotalTVA() != null) {
+            factureData.setTotalTVAExact(MoneyCalculator.toExactString(MoneyCalculator.fromDouble(dto.getTotalTVA())));
+        }
+    }
+
+    private void copyMetadataFields(FactureDataDTO source, FactureData target) {
+        target.setMetadataPresent(true);
+        target.setTier(source.getTier());
+        target.setIce(source.getIce());
+        target.setDueDate(source.getDueDate());
+        target.setTotalTTC(source.getTotalTTC());
+        target.setTotalHT(source.getTotalHT());
+        target.setTotalTVA(source.getTotalTVA());
+        target.setTaxRate(source.getTaxRate());
+        target.setTaxRatesDisplay(source.getTaxRatesDisplay());
+        target.setTaxBasesDisplay(source.getTaxBasesDisplay());
+        target.setTaxAmountsDisplay(source.getTaxAmountsDisplay());
+    }
+
+    private JsonNode findMetadataNode(JsonNode root) {
+        if (root == null || root.isNull()) {
+            return null;
+        }
+        if (root.has("Metadata")) {
+            return root.get("Metadata");
+        }
+        if (root.has("metadata")) {
+            return root.get("metadata");
+        }
+        if (root.has("outputText")) {
+            try {
+                String outputText = root.get("outputText").asText();
+                if (outputText == null || outputText.isBlank()) {
+                    return null;
+                }
+                JsonNode parsed = objectMapper.readTree(outputText);
+                return findMetadataNode(parsed);
+            } catch (Exception e) {
+                log.trace("Could not parse outputText for Metadata: {}", e.getMessage());
+            }
+        }
+        return null;
+    }
+
+    private String textOrNull(JsonNode node, String field) {
+        if (node == null || !node.has(field) || node.get(field).isNull()) {
+            return null;
+        }
+        String value = node.get(field).asText();
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private void setExactAmountsFromParsedTotals(FactureData factureData) {
+        if (factureData.getTotalTTCExact() == null && factureData.getTotalTTC() != null) {
+            factureData.setTotalTTCExact(MoneyCalculator.toExactString(MoneyCalculator.fromDouble(factureData.getTotalTTC())));
+        }
+        if (factureData.getTotalHTExact() == null && factureData.getTotalHT() != null) {
+            factureData.setTotalHTExact(MoneyCalculator.toExactString(MoneyCalculator.fromDouble(factureData.getTotalHT())));
+        }
+        if (factureData.getTotalTVAExact() == null && factureData.getTotalTVA() != null) {
+            factureData.setTotalTVAExact(MoneyCalculator.toExactString(MoneyCalculator.fromDouble(factureData.getTotalTVA())));
+        }
+    }
+
     /**
      * Deserialize FactureData from JSON
      */
@@ -454,39 +571,44 @@ public class PieceProcessingService {
     }
 
     private void normalizeFactureAmounts(FactureData factureData) {
-        if (factureData == null || factureData.getTotalTTC() == null) {
+        if (factureData == null || factureData.getTotalTTC() == null
+                || Boolean.TRUE.equals(factureData.getMetadataPresent())) {
             return;
         }
 
         Double taxRate = factureData.getTaxRate();
         if (taxRate != null && taxRate > 0) {
-            BigDecimal totalTTC = toBigDecimal(factureData.getTotalTTC());
-            BigDecimal totalTVA = calculateTvaFromTtc(totalTTC, toBigDecimal(taxRate));
-            BigDecimal totalHT = calculateHtFromTtc(totalTTC, toBigDecimal(taxRate));
-            factureData.setTotalTVA(toMoneyDouble(totalTVA));
-            factureData.setTotalHT(toMoneyDouble(totalHT));
-            factureData.setTotalHTExact(toExactString(totalHT));
-            factureData.setTotalTVAExact(toExactString(totalTVA));
+            BigDecimal totalTTC = MoneyCalculator.fromDouble(factureData.getTotalTTC());
+            BigDecimal totalTVA = MoneyCalculator.tvaFromTtc(totalTTC, MoneyCalculator.fromDouble(taxRate));
+            BigDecimal totalHT = MoneyCalculator.htFromTtc(totalTTC, MoneyCalculator.fromDouble(taxRate));
+            factureData.setTotalTVA(MoneyCalculator.toDouble(totalTVA));
+            factureData.setTotalHT(MoneyCalculator.toDouble(totalHT));
+            factureData.setTotalHTExact(MoneyCalculator.toExactString(totalHT));
+            factureData.setTotalTVAExact(MoneyCalculator.toExactString(totalTVA));
         } else if (factureData.getTotalTVA() != null) {
-            BigDecimal totalHT = toBigDecimal(factureData.getTotalTTC()).subtract(toBigDecimal(factureData.getTotalTVA()));
-            factureData.setTotalHT(toMoneyDouble(totalHT));
+            BigDecimal totalHT = MoneyCalculator.subtract(
+                    MoneyCalculator.fromDouble(factureData.getTotalTTC()),
+                    MoneyCalculator.fromDouble(factureData.getTotalTVA()));
+            factureData.setTotalHT(MoneyCalculator.toDouble(totalHT));
             factureData.setTaxRate(computeTaxRateFromTtc(factureData.getTotalTVA(), factureData.getTotalTTC()));
-            factureData.setTotalHTExact(toExactString(totalHT));
+            factureData.setTotalHTExact(MoneyCalculator.toExactString(totalHT));
         } else if (factureData.getTotalHT() != null) {
-            BigDecimal totalTVA = toBigDecimal(factureData.getTotalTTC()).subtract(toBigDecimal(factureData.getTotalHT()));
-            factureData.setTotalTVA(toMoneyDouble(totalTVA));
+            BigDecimal totalTVA = MoneyCalculator.subtract(
+                    MoneyCalculator.fromDouble(factureData.getTotalTTC()),
+                    MoneyCalculator.fromDouble(factureData.getTotalHT()));
+            factureData.setTotalTVA(MoneyCalculator.toDouble(totalTVA));
             factureData.setTaxRate(computeTaxRateFromTtc(totalTVA.doubleValue(), factureData.getTotalTTC()));
-            factureData.setTotalTVAExact(toExactString(totalTVA));
+            factureData.setTotalTVAExact(MoneyCalculator.toExactString(totalTVA));
         }
 
         if (factureData.getTotalTTC() != null) {
-            factureData.setTotalTTCExact(toExactString(toBigDecimal(factureData.getTotalTTC())));
+            factureData.setTotalTTCExact(MoneyCalculator.toExactString(MoneyCalculator.fromDouble(factureData.getTotalTTC())));
         }
         if (factureData.getTotalHTExact() == null && factureData.getTotalHT() != null) {
-            factureData.setTotalHTExact(toExactString(toBigDecimal(factureData.getTotalHT())));
+            factureData.setTotalHTExact(MoneyCalculator.toExactString(MoneyCalculator.fromDouble(factureData.getTotalHT())));
         }
         if (factureData.getTotalTVAExact() == null && factureData.getTotalTVA() != null) {
-            factureData.setTotalTVAExact(toExactString(toBigDecimal(factureData.getTotalTVA())));
+            factureData.setTotalTVAExact(MoneyCalculator.toExactString(MoneyCalculator.fromDouble(factureData.getTotalTVA())));
         }
     }
 
@@ -494,21 +616,10 @@ public class PieceProcessingService {
         if (totalTVA == null || totalTTC == null || totalTTC == 0) {
             return null;
         }
-        return normalizeTaxRate(toBigDecimal(totalTVA)
+        return normalizeTaxRate(MoneyCalculator.fromDouble(totalTVA)
                 .multiply(ONE_HUNDRED)
-                .divide(toBigDecimal(totalTTC), RATE_SCALE, RoundingMode.HALF_UP)
+                .divide(MoneyCalculator.fromDouble(totalTTC), RATE_SCALE, RoundingMode.HALF_UP)
                 .doubleValue());
-    }
-
-    private BigDecimal calculateHtFromTtc(BigDecimal totalTTC, BigDecimal taxRate) {
-        BigDecimal divisor = BigDecimal.ONE.add(taxRate.divide(ONE_HUNDRED, RATE_SCALE, RoundingMode.HALF_UP));
-        return totalTTC.divide(divisor, MONEY_SCALE, RoundingMode.HALF_UP);
-    }
-
-    private BigDecimal calculateTvaFromTtc(BigDecimal totalTTC, BigDecimal taxRate) {
-        return totalTTC
-                .multiply(taxRate)
-                .divide(ONE_HUNDRED, MONEY_SCALE, RoundingMode.HALF_UP);
     }
 
     private void updateConvertedFactureAmounts(FactureData factureData) {
@@ -516,28 +627,19 @@ public class PieceProcessingService {
             return;
         }
 
-        double rate = factureData.getExchangeRate();
+        BigDecimal rate = MoneyCalculator.fromDouble(factureData.getExchangeRate());
         if (factureData.getTotalTTC() != null) {
-            factureData.setConvertedTotalTTC(toMoneyDouble(toBigDecimal(factureData.getTotalTTC()).multiply(toBigDecimal(rate))));
+            factureData.setConvertedTotalTTC(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                    MoneyCalculator.fromDouble(factureData.getTotalTTC()), rate)));
         }
         if (factureData.getTotalHT() != null) {
-            factureData.setConvertedTotalHT(toMoneyDouble(toBigDecimal(factureData.getTotalHT()).multiply(toBigDecimal(rate))));
+            factureData.setConvertedTotalHT(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                    MoneyCalculator.fromDouble(factureData.getTotalHT()), rate)));
         }
         if (factureData.getTotalTVA() != null) {
-            factureData.setConvertedTotalTVA(toMoneyDouble(toBigDecimal(factureData.getTotalTVA()).multiply(toBigDecimal(rate))));
+            factureData.setConvertedTotalTVA(MoneyCalculator.toDouble(MoneyCalculator.multiply(
+                    MoneyCalculator.fromDouble(factureData.getTotalTVA()), rate)));
         }
-    }
-
-    private BigDecimal toBigDecimal(Double value) {
-        return BigDecimal.valueOf(value == null ? 0 : value);
-    }
-
-    private Double toMoneyDouble(BigDecimal value) {
-        return value.setScale(MONEY_SCALE, RoundingMode.HALF_UP).doubleValue();
-    }
-
-    private String toExactString(BigDecimal value) {
-        return value.setScale(MONEY_SCALE, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 
     private Double parseTaxRate(String rawValue) {

@@ -60,9 +60,18 @@ public class PieceDTOMapper {
         if (piece.getFactureData() != null) {
             FactureDataDTO factureDataDTO = new FactureDataDTO();
             factureDataDTO.setInvoiceNumber(piece.getFactureData().getInvoiceNumber());
+            factureDataDTO.setTotalTTC(piece.getFactureData().getTotalTTC());
+            factureDataDTO.setTotalHT(piece.getFactureData().getTotalHT());
             factureDataDTO.setTotalTVA(piece.getFactureData().getTotalTVA());
             factureDataDTO.setTaxRate(piece.getFactureData().getTaxRate());
             factureDataDTO.setInvoiceDate(piece.getFactureData().getInvoiceDate());
+            factureDataDTO.setTier(piece.getFactureData().getTier());
+            factureDataDTO.setIce(piece.getFactureData().getIce());
+            factureDataDTO.setDueDate(piece.getFactureData().getDueDate());
+            factureDataDTO.setTaxRatesDisplay(piece.getFactureData().getTaxRatesDisplay());
+            factureDataDTO.setTaxBasesDisplay(piece.getFactureData().getTaxBasesDisplay());
+            factureDataDTO.setTaxAmountsDisplay(piece.getFactureData().getTaxAmountsDisplay());
+            factureDataDTO.setMetadataPresent(piece.getFactureData().getMetadataPresent());
 
             // Add currency information
             factureDataDTO.setDevise(piece.getFactureData().getDevise());

@@ -1,5 +1,7 @@
 package com.pacioli.core.services.serviceImp;
 
+import com.pacioli.core.utils.ExternalApiTiming;
+
 import com.pacioli.core.config.HistoireAiProperties;
 import com.pacioli.core.services.AuditService;
 import com.pacioli.core.services.HistoireService;
@@ -107,23 +109,32 @@ public class HistoireServiceImpl implements HistoireService {
             conn.setRequestProperty("Content-Type", file.getContentType() != null ? file.getContentType() : "application/octet-stream");
 
             byte[] data = file.getBytes();
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(data);
-            }
-
-            int responseCode = conn.getResponseCode();
-            log.info("[{}] AI response code: {}", requestId, responseCode);
-
-            fileDetails.put("responseCode", responseCode);
-
+            int responseCode = -1;
             StringBuilder response = new StringBuilder();
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(
-                    responseCode >= 400 ? conn.getErrorStream() : conn.getInputStream()))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    response.append(line);
+            long startedAt = System.nanoTime();
+            try {
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(data);
                 }
+
+                responseCode = conn.getResponseCode();
+                log.info("[{}] AI response code: {}", requestId, responseCode);
+
+                fileDetails.put("responseCode", responseCode);
+
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(
+                        responseCode >= 400 ? conn.getErrorStream() : conn.getInputStream()))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        response.append(line);
+                    }
+                }
+            } catch (Exception e) {
+                ExternalApiTiming.logFailure("history.upload", startedAt,
+                        responseCode >= 0 ? responseCode : null, e);
+                throw e;
             }
+            ExternalApiTiming.logResponse("history.upload", startedAt, responseCode);
 
             fileDetails.put("responseMessage", response.toString());
 

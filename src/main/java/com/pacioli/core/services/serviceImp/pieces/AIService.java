@@ -1,5 +1,7 @@
 package com.pacioli.core.services.serviceImp.pieces;
 
+import com.pacioli.core.utils.ExternalApiTiming;
+
 import com.pacioli.core.DTO.AI.BankStatementRequest;
 import com.pacioli.core.DTO.AI.BankStatementResponse;
 import com.pacioli.core.services.AI.services.BankApiService;
@@ -92,20 +94,29 @@ public class AIService {
 
             headers.forEach(connection::setRequestProperty);
 
-            try (OutputStream os = connection.getOutputStream()) {
-                os.write(fileBytes);
-            }
-
-            int responseCode = connection.getResponseCode();
+            int responseCode = -1;
             StringBuilder response = new StringBuilder();
-
-            try (BufferedReader br = new BufferedReader(new InputStreamReader(
-                    responseCode >= 400 ? connection.getErrorStream() : connection.getInputStream()))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    response.append(line);
+            long startedAt = System.nanoTime();
+            try {
+                try (OutputStream os = connection.getOutputStream()) {
+                    os.write(fileBytes);
                 }
+
+                responseCode = connection.getResponseCode();
+
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(
+                        responseCode >= 400 ? connection.getErrorStream() : connection.getInputStream()))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        response.append(line);
+                    }
+                }
+            } catch (Exception e) {
+                ExternalApiTiming.logFailure("invoice.upload", startedAt,
+                        responseCode >= 0 ? responseCode : null, e);
+                throw e;
             }
+            ExternalApiTiming.logResponse("invoice.upload", startedAt, responseCode);
 
             if (responseCode == 200) {
                 log.info("File successfully sent to AI: {}", filename);

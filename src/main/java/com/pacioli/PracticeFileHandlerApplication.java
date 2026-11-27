@@ -9,5 +9,4 @@ public class PracticeFileHandlerApplication {
     public static void main(String[] args) {
         SpringApplication.run(PracticeFileHandlerApplication.class, args);
     }
-
 }

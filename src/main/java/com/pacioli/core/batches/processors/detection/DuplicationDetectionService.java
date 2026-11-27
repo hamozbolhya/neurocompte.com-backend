@@ -31,7 +31,7 @@ public class DuplicationDetectionService {
      * or empty if it is the original (oldest) or no match exists.
      */
     public Optional<Piece> findOriginalPiece(Piece piece) {
-        if (piece == null || piece.getFilename() == null) {
+        if (piece == null || piece.getId() == null) {
             return Optional.empty();
         }
 
@@ -40,17 +40,8 @@ public class DuplicationDetectionService {
             return Optional.empty();
         }
 
-        Optional<Piece> byHash = findOriginalByFileHash(piece);
-        if (byHash.isPresent()) {
-            return byHash;
-        }
-
-        Optional<Piece> byName = findOriginalByOriginalFileName(piece);
-        if (byName.isPresent()) {
-            return byName;
-        }
-
-        return Optional.empty();
+        // Before AI extraction, only identical uploaded bytes can establish a duplicate.
+        return findOriginalByFileHash(piece);
     }
 
     /**
@@ -68,40 +59,18 @@ public class DuplicationDetectionService {
     }
 
     private Optional<Piece> findOriginalByFileHash(Piece piece) {
-        try {
-            piece.getClass().getDeclaredField("fileHash");
-
-            if (piece.getFileHash() != null && !piece.getFileHash().isBlank() && piece.getDossier() != null) {
-                Long dossierId = piece.getDossier().getId();
-                List<Piece> sameHashPieces = pieceRepository.findByDossierIdAndFileHash(dossierId, piece.getFileHash().trim());
-                Optional<Piece> canonical = sameHashPieces.stream()
-                        .filter(p -> p.getId() != null)
-                        .min(BY_UPLOAD_THEN_ID);
-                if (canonical.isPresent() && piece.getId() != null && !canonical.get().getId().equals(piece.getId())) {
-                    log.info("🚫 Detected duplicate by file hash in dossier {}: piece {} → original {}",
-                            dossierId, piece.getId(), canonical.get().getId());
-                    return canonical;
-                }
-            }
-        } catch (NoSuchFieldException e) {
-            log.debug("FileHash field not available, skipping file hash check");
-        }
-        return Optional.empty();
-    }
-
-    private Optional<Piece> findOriginalByOriginalFileName(Piece piece) {
-        String name = piece.getOriginalFileName();
-        if (name == null || name.isBlank() || piece.getDossier() == null) {
+        if (piece.getFileHash() == null || piece.getFileHash().isBlank()
+                || piece.getDossier() == null || piece.getDossier().getId() == null) {
             return Optional.empty();
         }
-        List<Piece> matches = pieceRepository.findAllByDossierIdAndOriginalFileNameIgnoreCase(
-                piece.getDossier().getId(), name.trim());
-        Optional<Piece> canonical = matches.stream()
+        Long dossierId = piece.getDossier().getId();
+        List<Piece> sameHashPieces = pieceRepository.findByDossierIdAndFileHash(dossierId, piece.getFileHash().trim());
+        Optional<Piece> canonical = java.util.stream.Stream.concat(sameHashPieces.stream(), java.util.stream.Stream.of(piece))
                 .filter(p -> p.getId() != null)
                 .min(BY_UPLOAD_THEN_ID);
-        if (canonical.isPresent() && piece.getId() != null && !canonical.get().getId().equals(piece.getId())) {
-            log.info("🚫 Detected duplicate by original filename in dossier {}: piece {} → original {}",
-                    piece.getDossier().getId(), piece.getId(), canonical.get().getId());
+        if (canonical.isPresent() && !canonical.get().getId().equals(piece.getId())) {
+            log.info("Detected duplicate by file hash in dossier {}: piece {} -> original {}",
+                    dossierId, piece.getId(), canonical.get().getId());
             return canonical;
         }
         return Optional.empty();

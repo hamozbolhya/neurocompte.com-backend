@@ -1,5 +1,7 @@
 package com.pacioli.core.services.AI.imp;
 
+import com.pacioli.core.utils.ExternalApiTiming;
+
 import com.pacioli.core.DTO.AI.BankStatementGetResponse;
 import com.pacioli.core.DTO.AI.BankStatementRequest;
 import com.pacioli.core.DTO.AI.BankStatementResponse;
@@ -146,12 +148,12 @@ public class BankApiServiceImpl implements BankApiService {
             // Use URI.create() to prevent RestTemplate from re-encoding
             URI uri = Objects.requireNonNull(URI.create(fileUrl), "uri");
 
-            ResponseEntity<String> response = restTemplate.exchange(
+            ResponseEntity<String> response = ExternalApiTiming.measure("bank.upload", () -> restTemplate.exchange(
                     uri,
                     Objects.requireNonNull(HttpMethod.PUT),
                     requestEntity,
                     String.class
-            );
+            ));
 
             long duration = System.currentTimeMillis() - startTime;
 
@@ -329,12 +331,12 @@ public class BankApiServiceImpl implements BankApiService {
             // Use URI.create() to prevent encoding issues
             URI uri = Objects.requireNonNull(URI.create(fileUrl), "uri");
 
-            ResponseEntity<String> response = restTemplate.exchange(
+            ResponseEntity<String> response = ExternalApiTiming.measure("bank.result", () -> restTemplate.exchange(
                     uri,
                     Objects.requireNonNull(HttpMethod.GET),
                     requestEntity,
                     String.class
-            );
+            ));
 
             long duration = System.currentTimeMillis() - startTime;
             log.info("✅ [{}] External GET API call successful - Status: {}, Duration: {}ms",

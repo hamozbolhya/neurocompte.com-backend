@@ -1,5 +1,7 @@
 package com.pacioli.core.batches.clients;
 
+import com.pacioli.core.utils.ExternalApiTiming;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
@@ -47,9 +49,9 @@ public class AIServiceClient {
         HttpHeaders headers = new HttpHeaders();
         headers.set("x-api-key", apiKey);
 
-        ResponseEntity<String> response = restTemplate.exchange(
+        ResponseEntity<String> response = ExternalApiTiming.measure("invoice.result", () -> restTemplate.exchange(
                 apiUrl, Objects.requireNonNull(HttpMethod.GET), new HttpEntity<>(headers), String.class
-        );
+        ));
 
         if (!response.getStatusCode().is2xxSuccessful()) {
             throw new RuntimeException("AI service failed with status: " + response.getStatusCode());

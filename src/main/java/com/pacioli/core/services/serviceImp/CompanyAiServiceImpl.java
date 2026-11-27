@@ -1,5 +1,7 @@
 package com.pacioli.core.services.serviceImp;
 
+import com.pacioli.core.utils.ExternalApiTiming;
+
 import com.pacioli.core.DTO.Company;
 import com.pacioli.core.config.AiServiceProperties;
 import com.pacioli.core.services.AuditService;
@@ -72,8 +74,8 @@ public class CompanyAiServiceImpl implements CompanyAiService {
 
         try {
             long startTime = System.currentTimeMillis();
-            ResponseEntity<Company> responseEntity = restTemplate.exchange(
-                    Objects.requireNonNull(url), Objects.requireNonNull(HttpMethod.POST), requestEntity, Company.class);
+            ResponseEntity<Company> responseEntity = ExternalApiTiming.measure("company.create", () -> restTemplate.exchange(
+                    Objects.requireNonNull(url), Objects.requireNonNull(HttpMethod.POST), requestEntity, Company.class));
             long duration = System.currentTimeMillis() - startTime;
 
             HttpStatus statusCode = (HttpStatus) responseEntity.getStatusCode();
@@ -233,8 +235,8 @@ public class CompanyAiServiceImpl implements CompanyAiService {
 
         try {
             long startTime = System.currentTimeMillis();
-            ResponseEntity<Company> responseEntity = restTemplate.exchange(
-                    Objects.requireNonNull(url), Objects.requireNonNull(HttpMethod.PUT), requestEntity, Company.class);
+            ResponseEntity<Company> responseEntity = ExternalApiTiming.measure("company.update", () -> restTemplate.exchange(
+                    Objects.requireNonNull(url), Objects.requireNonNull(HttpMethod.PUT), requestEntity, Company.class));
             long duration = System.currentTimeMillis() - startTime;
 
             HttpStatus statusCode = (HttpStatus) responseEntity.getStatusCode();
@@ -390,8 +392,8 @@ public class CompanyAiServiceImpl implements CompanyAiService {
 
         try {
             long startTime = System.currentTimeMillis();
-            ResponseEntity<Void> responseEntity = restTemplate.exchange(
-                    Objects.requireNonNull(url), Objects.requireNonNull(HttpMethod.DELETE), requestEntity, Void.class);
+            ResponseEntity<Void> responseEntity = ExternalApiTiming.measure("company.delete", () -> restTemplate.exchange(
+                    Objects.requireNonNull(url), Objects.requireNonNull(HttpMethod.DELETE), requestEntity, Void.class));
             long duration = System.currentTimeMillis() - startTime;
 
             HttpStatus statusCode = (HttpStatus) responseEntity.getStatusCode();

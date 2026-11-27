@@ -1,5 +1,7 @@
 package com.pacioli.core.services;
 
+import com.pacioli.core.utils.ExternalApiTiming;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pacioli.core.models.ExchangeRate;
@@ -61,7 +63,8 @@ public class ExchangeRateService {
                     Objects.requireNonNull(apiKey, "currency.api.key"));
 
             log.info("Fetching latest exchange rates");
-            ResponseEntity<String> response = restTemplate.getForEntity(Objects.requireNonNull(url), String.class);
+            ResponseEntity<String> response = ExternalApiTiming.measure("exchange_rates.latest",
+                    () -> restTemplate.getForEntity(Objects.requireNonNull(url), String.class));
 
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
                 JsonNode root = objectMapper.readTree(response.getBody());

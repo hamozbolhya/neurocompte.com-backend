@@ -3,6 +3,7 @@ package com.pacioli.core.services.serviceImp;
 import com.pacioli.core.DTO.*;
 import com.pacioli.core.models.*;
 import com.pacioli.core.repositories.*;
+import com.pacioli.core.repositories.specifications.EcritureSpecifications;
 import com.pacioli.core.services.AuditService;
 import com.pacioli.core.services.EcritureService;
 import com.pacioli.core.services.UserService;
@@ -10,8 +11,8 @@ import com.pacioli.core.utils.EcritureValidationUtil;
 import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.lang.NonNull;
 import org.springframework.stereotype.Service;
 
@@ -96,21 +97,30 @@ public class EcritureServiceImpl implements EcritureService {
     }
 
     @Override
-    public Page<EcritureDTO> getEcrituresByExerciseAndCabinet(Long exerciseId, Long cabinetId, int page, int size) {
-        // Get ALL ecritures using the old working query
-        List<Ecriture> allEcritures = ecritureRepository.findEcrituresByExerciseAndCabinet(exerciseId, cabinetId);
-
-        // Convert to DTOs
-        List<EcritureDTO> allDTOs = allEcritures.stream().map(e -> mapToDTO(e)).collect(Collectors.toList());
-
-        // Apply pagination in memory
-        int start = page * size;
-        int end = Math.min(start + size, allDTOs.size());
-
-        List<EcritureDTO> paginatedDTOs = new ArrayList<>(allDTOs.subList(start, end));
-
-        // Return as Page
-        return new PageImpl<>(paginatedDTOs, PageRequest.of(page, size), allDTOs.size());
+    @Transactional
+    public Page<EcritureDTO> filterEcritures(Long exerciseId, Long cabinetId, Long dossierId,
+                                            EcritureFilter filter, int page, int size) {
+        if (page < 0 || size < 1) {
+            throw new IllegalArgumentException("page must be >= 0 and size must be > 0");
+        }
+        if (filter.startDate() != null && filter.endDate() != null
+                && filter.startDate().isAfter(filter.endDate())) {
+            throw new IllegalArgumentException("startDate must be on or before endDate");
+        }
+        if (filter.debit() != null && !Double.isFinite(filter.debit())
+                || filter.credit() != null && !Double.isFinite(filter.credit())) {
+            throw new IllegalArgumentException("debit and credit must be finite amounts");
+        }
+        var pageable = PageRequest.of(page, size, Sort.by("entryDate").ascending().and(Sort.by("id")));
+        return ecritureRepository.findAll(
+                EcritureSpecifications.matching(exerciseId, cabinetId, dossierId, filter), pageable)
+                .map(ecriture -> {
+                    EcritureDTO dto = mapToDTO(ecriture);
+                    if (filter.hasLineFilters()) {
+                        dto.setLines(dto.getLines().stream().filter(filter::matchesLine).toList());
+                    }
+                    return dto;
+                });
     }
 
     private EcritureDTO mapToDTO(Ecriture ecriture) {

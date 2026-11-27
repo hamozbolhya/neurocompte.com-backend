@@ -3,6 +3,7 @@ package com.pacioli.core.repositories;
 import com.pacioli.core.DTO.EcritureExportDTO;
 import com.pacioli.core.models.Ecriture;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -13,7 +14,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface EcritureRepository extends JpaRepository<Ecriture, Long> {
+public interface EcritureRepository extends JpaRepository<Ecriture, Long>, JpaSpecificationExecutor<Ecriture> {
     // Fetch all ecritures by Piece ID
     List<Ecriture> findByPieceId(Long pieceId);
 

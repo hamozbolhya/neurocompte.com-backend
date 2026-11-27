@@ -2,6 +2,7 @@ package com.pacioli.core.services;
 
 import com.pacioli.core.DTO.EcritureDTO;
 import com.pacioli.core.DTO.EcritureExportDTO;
+import com.pacioli.core.DTO.EcritureFilter;
 import com.pacioli.core.models.Ecriture;
 import org.springframework.data.domain.Page;
 import org.springframework.lang.NonNull;
@@ -13,7 +14,8 @@ public interface EcritureService {
     // Fetch ecritures by Piece ID
     List<Ecriture> getEcrituresByPieceId(@NonNull Long pieceId);
 
-    Page<EcritureDTO> getEcrituresByExerciseAndCabinet(Long exerciseId, Long cabinetId, int page, int size);
+    Page<EcritureDTO> filterEcritures(Long exerciseId, Long cabinetId, Long dossierId,
+                                     EcritureFilter filter, int page, int size);
 
     Ecriture updateEcriture(@NonNull Ecriture ecriture);
     Ecriture getEcritureById(@NonNull Long id);

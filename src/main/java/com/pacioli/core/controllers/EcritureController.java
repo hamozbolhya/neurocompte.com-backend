@@ -2,6 +2,7 @@ package com.pacioli.core.controllers;
 
 import com.pacioli.core.DTO.EcritureDTO;
 import com.pacioli.core.DTO.EcritureExportDTO;
+import com.pacioli.core.DTO.EcritureFilter;
 import com.pacioli.core.DTO.LineDTO;
 import com.pacioli.core.models.Ecriture;
 import com.pacioli.core.models.Journal;
@@ -24,6 +25,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -55,6 +57,13 @@ public class EcritureController {
             @RequestParam(value = "exerciseId", required = false) Long exerciseId,
             @RequestParam("cabinetId") Long cabinetId,
             @RequestParam("dossierId") Long dossierId,
+            @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
+            @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "journal", required = false) String journal,
+            @RequestParam(value = "account", required = false) String account,
+            @RequestParam(value = "label", required = false) String label,
+            @RequestParam(value = "debit", required = false) Double debit,
+            @RequestParam(value = "credit", required = false) Double credit,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size,
             @AuthenticationPrincipal org.springframework.security.core.userdetails.User principal) {
@@ -73,7 +82,7 @@ public class EcritureController {
         if (!hasAccess) {
             log.error("User {} attempted to access ecritures from unauthorized dossier {}",
                     principal.getUsername(), did);
-            throw new SecurityException("User cannot access this dossier");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
 
         if (exerciseId != null) {
@@ -84,9 +93,14 @@ public class EcritureController {
         }
 
         Page<EcritureDTO> ecritures;
-        ecritures = ecritureService.getEcrituresByExerciseAndCabinet(
-                exerciseId, cid, page, size);
+        ecritures = ecritureService.filterEcritures(exerciseId, cid, did,
+                new EcritureFilter(startDate, endDate, journal, account, label, debit, credit), page, size);
         return ResponseEntity.ok(ecritures);
+    }
+
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<String> handleInvalidFilterParameter(MethodArgumentTypeMismatchException ex) {
+        return ResponseEntity.badRequest().body("Invalid value for parameter '" + ex.getName() + "'");
     }
 
     // Fetch Ecritures by Piece ID

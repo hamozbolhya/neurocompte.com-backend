@@ -10,11 +10,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 
 @Service
 @Slf4j
@@ -23,8 +22,6 @@ public class AccountCreationService {
     private final AccountRepository accountRepository;
     private final AuditService auditService;
     private final UserService userService;
-
-    private final Map<String, ReentrantLock> accountLocks = new ConcurrentHashMap<>();
 
     public AccountCreationService(AccountRepository accountRepository,
                                   @Lazy AuditService auditService,
@@ -40,20 +37,27 @@ public class AccountCreationService {
      * Inserts run in the caller's transaction (typically {@code PieceProcessingService.saveEcrituresForPiece}).
      * Do not wrap them in {@code PROPAGATION_REQUIRES_NEW}: a separate transaction cannot see journal rows
      * created in the parent transaction until commit, causing FK failures on {@code account.journal_id}.
+     * <p>
+     * Concurrency is serialised with a transaction-scoped PostgreSQL advisory lock on (dossier, account),
+     * NOT a JVM lock. A JVM lock released before commit caused an undetectable cross-system deadlock:
+     * thread B blocked in Postgres on the unique index (waiting for A to commit) while holding the JVM lock,
+     * and thread A blocked on that JVM lock while holding the uncommitted row. With the advisory lock, B waits
+     * inside Postgres until A commits and then simply finds the row; genuine lock cycles are detected and
+     * aborted by Postgres instead of hanging forever.
      */
     public Account findOrCreateAccount(String accountNumber, Dossier dossier, Journal journal, String accountLabel) {
         Objects.requireNonNull(dossier, "dossier must not be null");
-        Objects.requireNonNull(dossier.getId(), "dossier.id must not be null");
+        Long dossierId = Objects.requireNonNull(dossier.getId(), "dossier.id must not be null");
         Objects.requireNonNull(accountNumber, "accountNumber must not be null");
-        String lockKey = dossier.getId() + "-" + accountNumber;
-        ReentrantLock lock = accountLocks.computeIfAbsent(lockKey, k -> new ReentrantLock());
 
-        lock.lock();
-        try {
-            return findOrCreateAccountWithRetry(accountNumber, dossier, journal, accountLabel);
-        } finally {
-            lock.unlock();
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            accountRepository.lockAccountForTransaction(dossierId, accountNumber);
+        } else {
+            log.warn("findOrCreateAccount called outside a transaction for account {} / dossier {}; "
+                    + "relying on unique-constraint retry only", accountNumber, dossierId);
         }
+
+        return findOrCreateAccountWithRetry(accountNumber, dossier, journal, accountLabel);
     }
 
     private Account findOrCreateAccountWithRetry(String accountNumber, Dossier dossier, Journal journal,

@@ -28,6 +28,12 @@ public class AIService {
     @Value("${ai.service.api-key}")
     private String aiApiKey;
 
+    @Value("${http.client.connect-timeout-ms:5000}")
+    private int connectTimeoutMs;
+
+    @Value("${http.client.read-timeout-ms:120000}")
+    private int readTimeoutMs;
+
     public AIService(BankApiService bankApiService) {
         this.bankApiService = bankApiService;
     }
@@ -79,6 +85,8 @@ public class AIService {
 
             URL url = new URL(finalUrl);
             HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(connectTimeoutMs);
+            connection.setReadTimeout(readTimeoutMs);
             connection.setRequestMethod("PUT");
             connection.setDoOutput(true);
 

@@ -7,11 +7,10 @@ import com.pacioli.core.repositories.PieceRepository;
 import com.pacioli.core.services.PieceService;
 import com.pacioli.core.services.serviceImp.DuplicateDetectionService;
 import com.pacioli.core.batches.processors.AIResponseProcessor;
-import jakarta.transaction.Transactional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.domain.Pageable;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -19,9 +18,18 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+/**
+ * Scheduled entry points for AI piece processing.
+ * <p>
+ * These methods are deliberately NOT {@code @Transactional}: they fan work out to worker threads and block on
+ * the result for up to 10 minutes. Wrapping that in a transaction pinned one pool connection per scheduler
+ * for the whole batch (HikariCP leak detection flagged it in prod). Repository calls open their own
+ * short transactions; each worker manages its own transactional boundaries.
+ */
 @Service
 @Slf4j
 @EnableScheduling
@@ -36,9 +44,11 @@ public class AIPieceProcessingService {
     private DuplicateDetectionService duplicateDetectionService;
     @Autowired
     private AIResponseProcessor aiResponseProcessor;
+    @Autowired
+    @Qualifier("batchTaskExecutor")
+    private Executor batchTaskExecutor;
 
     @Scheduled(fixedRate = 60000)
-    @Transactional
     public void processPieceBatch() {
         List<Piece> pendingPieces = findPendingPieces();
 
@@ -58,7 +68,6 @@ public class AIPieceProcessingService {
     }
 
     @Scheduled(fixedRate = 300000) // 300000 ms = 5 minutes
-    @Transactional
     public void processBankPieceBatch() {
         List<Piece> pendingPieces = findPendingPiecesForBank();
 
@@ -135,9 +144,13 @@ public class AIPieceProcessingService {
                 .join();
     }
 
-    @Async("batchTaskExecutor")
-    public CompletableFuture<Void> processSinglePieceAsync(Piece piece) {
-        return CompletableFuture.runAsync(() -> processSinglePiece(piece));
+    /**
+     * Runs on the bounded {@code batchTaskExecutor}. The previous {@code @Async} self-invocation bypassed the
+     * Spring proxy and fell through to {@code CompletableFuture.runAsync} on the common pool, which on a
+     * single-vCPU host spawns one unbounded thread per piece.
+     */
+    private CompletableFuture<Void> processSinglePieceAsync(Piece piece) {
+        return CompletableFuture.runAsync(() -> processSinglePiece(piece), batchTaskExecutor);
     }
 
     private void processSinglePiece(Piece piece) {

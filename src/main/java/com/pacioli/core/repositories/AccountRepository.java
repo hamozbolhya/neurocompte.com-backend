@@ -22,4 +22,12 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
     List<Account> findByAccountInAndDossierId(@Param("accounts") List<String> accounts,
             @Param("dossierId") Long dossierId);
 
+    /**
+     * Transaction-scoped PostgreSQL advisory lock keyed on (dossier, account number).
+     * Held until the surrounding transaction commits/rolls back, so a concurrent transaction
+     * waits in the database (deadlock-detectable) instead of on a JVM lock.
+     */
+    @Query(value = "SELECT 1 FROM pg_advisory_xact_lock(CAST(:dossierId AS integer), hashtext(:account))", nativeQuery = true)
+    Integer lockAccountForTransaction(@Param("dossierId") Long dossierId, @Param("account") String account);
+
 }

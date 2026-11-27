@@ -220,20 +220,12 @@ public class FileService {
 
             log.info("Converting {} of {} pages", pagesToProcess, totalPages);
 
-            // **REDUCE DPI for very large PDFs to avoid memory issues**
             int dpi = getPdfConversionDpi();
-
-            // Check if this is a very large PDF (like A4 at 300+ DPI)
-            if (document.getNumberOfPages() > 0) {
-                // Reduce DPI for large documents to prevent OOM
-                dpi = Math.min(dpi, 150); // Max 150 DPI to prevent huge images
-                log.info("Large PDF detected, reducing DPI to: {}", dpi);
-            }
+            log.info("Using PDF conversion DPI from config: {}", dpi);
 
             for (int page = 0; page < pagesToProcess; page++) {
                 log.info("Processing page {}", (page + 1));
 
-                // Render with reduced DPI
                 BufferedImage image = pdfRenderer.renderImageWithDPI(page, dpi, ImageType.RGB);
                 log.info("Page {} rendered. Image dimensions: {}x{}",
                         (page + 1), image.getWidth(), image.getHeight());

@@ -1,6 +1,10 @@
 package com.pacioli.core.services.serviceImp;
 
 import com.pacioli.core.DTO.*;
+import com.pacioli.core.enums.EcritureStatus;
+import com.pacioli.core.Exceptions.ResourceNotFoundException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import com.pacioli.core.models.*;
 import com.pacioli.core.repositories.*;
 import com.pacioli.core.repositories.specifications.EcritureSpecifications;
@@ -36,10 +40,12 @@ public class EcritureServiceImpl implements EcritureService {
     private final AccountRepository accountRepository;
     private final AuditService auditService;
     private final UserService userService;
+    private final DossierRepository dossierRepository;
 
     public EcritureServiceImpl(EcritureRepository ecritureRepository, LineRepository lineRepository,
                                JournalRepository journalRepository, AccountRepository accountRepository,
-                               PieceRepository pieceRepository, AuditService auditService, UserService userService) {
+                               PieceRepository pieceRepository, AuditService auditService, UserService userService,
+                               DossierRepository dossierRepository) {
         this.ecritureRepository = ecritureRepository;
         this.lineRepository = lineRepository;
         this.journalRepository = journalRepository;
@@ -47,6 +53,7 @@ public class EcritureServiceImpl implements EcritureService {
         this.pieceRepository = pieceRepository;
         this.auditService = auditService;
         this.userService = userService;
+        this.dossierRepository = dossierRepository;
     }
 
     // ✅ Méthode utilitaire pour récupérer le cabinet cible à partir d'une écriture
@@ -126,6 +133,7 @@ public class EcritureServiceImpl implements EcritureService {
     private EcritureDTO mapToDTO(Ecriture ecriture) {
         EcritureDTO dto = new EcritureDTO();
         dto.setId(ecriture.getId());
+        dto.setStatus(ecriture.getStatus());
         dto.setUniqueEntryNumber(ecriture.getUniqueEntryNumber());
         dto.setEntryDate(ecriture.getEntryDate());
         dto.setExchangeRate(ecriture.getExchangeRate());
@@ -188,7 +196,9 @@ public class EcritureServiceImpl implements EcritureService {
     @Override
     @Transactional
     public Ecriture updateEcriture(@NonNull Ecriture ecriture) {
+        ecriture.setStatus(EcritureStatus.UNVERIFIED);
         Ecriture savedEcriture = ecritureRepository.save(ecriture);
+        ecritureRepository.resetVerification(List.of(savedEcriture.getId()));
 
         // ✅ Audit avec cabinet cible
         Long targetCabinetId = getTargetCabinetId(savedEcriture);
@@ -290,6 +300,9 @@ public class EcritureServiceImpl implements EcritureService {
 
         // 3️⃣ Update the Line with the fetched Account object
         lineRepository.updateCompteByIds(account, ecritureIds);
+        if (!ecritureIds.isEmpty()) {
+            ecritureRepository.resetVerificationByLineIds(ecritureIds);
+        }
 
         // ✅ Audit avec cabinet cible (récupéré à partir de la première écriture)
         Long targetCabinetId = null;
@@ -316,20 +329,68 @@ public class EcritureServiceImpl implements EcritureService {
     @Override
     @Transactional
     public EcritureDTO getEcritureDetails(@NonNull Long ecritureId) {
-        Ecriture ecriture = ecritureRepository.findEcritureByIdWithDetails(ecritureId)
-                .orElseThrow(() -> new RuntimeException("Ecriture not found with ID: " + ecritureId));
+        User user = requireCurrentUser();
+        Ecriture ecriture = loadDetails(ecritureId);
+        requireDossierAccess(user, ecriture);
+        return withNavigation(ecriture);
+    }
 
-        // Ensure amountUpdated has a default value if it's null (for backward compatibility)
-        if (ecriture.getAmountUpdated() == null) {
-            ecriture.setAmountUpdated(false);
+    @Override
+    @Transactional
+    public EcritureDTO verifyEcriture(@NonNull Long ecritureId) {
+        User user = requireCurrentUser();
+        Ecriture ecriture = loadDetails(ecritureId);
+        requireDossierAccess(user, ecriture);
+        if (ecritureRepository.markVerified(ecritureId) == 1) {
+            auditService.logSuccessWithTargetCabinet(user, "VERIFY", "Ecriture", ecritureId,
+                    "Ecriture-" + ecritureId, Map.of("status", EcritureStatus.UNVERIFIED),
+                    Map.of("status", EcritureStatus.VERIFIED),
+                    getTargetCabinetId(ecriture), getTargetCabinetName(ecriture));
         }
+        // The bulk update deliberately does not dirty the loaded accounting entity.
+        EcritureDTO dto = withNavigation(ecriture);
+        dto.setStatus(EcritureStatus.VERIFIED);
+        return dto;
+    }
 
-        return mapToDTOWithDossier(ecriture);
+    private User requireCurrentUser() {
+        User user = userService.getCurrentUser();
+        if (user == null || user.getId() == null) {
+            throw new AuthenticationCredentialsNotFoundException("Authentication required");
+        }
+        return user;
+    }
+
+    private Ecriture loadDetails(Long id) {
+        if (id <= 0) throw new IllegalArgumentException("ecritureId must be positive");
+        return ecritureRepository.findEcritureByIdWithDetails(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Ecriture not found"));
+    }
+
+    private void requireDossierAccess(User user, Ecriture ecriture) {
+        if (ecriture.getPiece() == null || ecriture.getPiece().getDossier() == null) {
+            throw new AccessDeniedException("Dossier access denied");
+        }
+        boolean isPacioli = user.getRoles().stream().anyMatch(role -> "PACIOLI".equals(role.getName()));
+        if (!isPacioli && !dossierRepository.existsByIdAndCabinetUsersId(
+                ecriture.getPiece().getDossier().getId(), user.getId())) {
+            throw new AccessDeniedException("Dossier access denied");
+        }
+    }
+
+    private EcritureDTO withNavigation(Ecriture ecriture) {
+        EcritureDTO dto = mapToDTOWithDossier(ecriture);
+        Long nextId = ecritureRepository.findNextUnverifiedId(
+                ecriture.getPiece().getDossier().getId(), ecriture.getId());
+        dto.setNextEcritureId(nextId);
+        dto.setIsLast(nextId == null);
+        return dto;
     }
 
     private EcritureDTO mapToDTOWithDossier(Ecriture ecriture) {
         EcritureDTO dto = new EcritureDTO();
         dto.setId(ecriture.getId());
+        dto.setStatus(ecriture.getStatus());
         dto.setUniqueEntryNumber(ecriture.getUniqueEntryNumber());
         dto.setEntryDate(ecriture.getEntryDate());
         dto.setExchangeRate(ecriture.getExchangeRate());
@@ -338,7 +399,7 @@ public class EcritureServiceImpl implements EcritureService {
         dto.setExchangeRateDate(ecriture.getExchangeRateDate());
 
         // Set the amountUpdated field
-        dto.setAmountUpdated(ecriture.getAmountUpdated());
+        dto.setAmountUpdated(Boolean.TRUE.equals(ecriture.getAmountUpdated()));
         dto.setManuallyUpdated(ecriture.getManuallyUpdated());
         dto.setManualUpdateDate(ecriture.getManualUpdateDate());
         // Map Journal only if it's not null
@@ -623,7 +684,9 @@ public class EcritureServiceImpl implements EcritureService {
                 ecritureRequest.getManuallyUpdated(), ecritureRequest.getAmountUpdated(), decimalPrecision,
                 previousPieceExchangeRate);
 
+        existingEcriture.setStatus(EcritureStatus.UNVERIFIED);
         Ecriture updatedEcriture = ecritureRepository.save(existingEcriture);
+        ecritureRepository.resetVerification(List.of(ecritureId));
 
         // ✅ Audit avec cabinet cible
         auditService.logSuccessWithTargetCabinet(

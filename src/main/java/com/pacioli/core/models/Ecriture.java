@@ -1,6 +1,8 @@
 package com.pacioli.core.models;
 
 import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import com.pacioli.core.enums.EcritureStatus;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
@@ -8,6 +10,7 @@ import com.pacioli.core.JsonParser.FlexibleLocalDateDeserializer;
 import jakarta.persistence.*;
 import lombok.Data;
 import lombok.ToString;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -19,6 +22,12 @@ public class Ecriture {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    @ColumnDefault("'UNVERIFIED'")
+    @JsonProperty(access = JsonProperty.Access.READ_ONLY)
+    private EcritureStatus status = EcritureStatus.UNVERIFIED;
 
     @ManyToOne
     @JoinColumn(name = "piece_id", nullable = false)

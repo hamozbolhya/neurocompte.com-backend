@@ -5,6 +5,7 @@ import com.pacioli.core.models.Ecriture;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
@@ -15,6 +16,38 @@ import java.util.Optional;
 
 @Repository
 public interface EcritureRepository extends JpaRepository<Ecriture, Long>, JpaSpecificationExecutor<Ecriture> {
+    // One scalar query: advance by ID, then wrap to any earlier pending entry.
+    @Query("""
+            SELECT COALESCE(MIN(CASE WHEN e.id > :currentId THEN e.id ELSE NULL END), MIN(e.id))
+            FROM Ecriture e
+            WHERE e.piece.dossier.id = :dossierId AND e.id <> :currentId
+              AND e.status = com.pacioli.core.enums.EcritureStatus.UNVERIFIED
+            """)
+    Long findNextUnverifiedId(@Param("dossierId") Long dossierId, @Param("currentId") Long currentId);
+
+    // Status-only conditional update prevents retries/concurrent calls from duplicating the transition.
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE Ecriture e SET e.status = com.pacioli.core.enums.EcritureStatus.VERIFIED
+            WHERE e.id = :id AND e.status = com.pacioli.core.enums.EcritureStatus.UNVERIFIED
+            """)
+    int markVerified(@Param("id") Long id);
+
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE Ecriture e SET e.status = com.pacioli.core.enums.EcritureStatus.UNVERIFIED
+            WHERE e.id IN :ids
+            """)
+    void resetVerification(@Param("ids") List<Long> ids);
+
+    // The legacy update-compte endpoint accepts line IDs, despite its parameter name.
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE Ecriture e SET e.status = com.pacioli.core.enums.EcritureStatus.UNVERIFIED
+            WHERE e.id IN (SELECT l.ecriture.id FROM Line l WHERE l.id IN :lineIds)
+            """)
+    void resetVerificationByLineIds(@Param("lineIds") List<Long> lineIds);
+
     // Fetch all ecritures by Piece ID
     List<Ecriture> findByPieceId(Long pieceId);
 

@@ -185,6 +185,21 @@ public class EcritureController {
         return ResponseEntity.ok(ecritureDetails);
     }
 
+    @PatchMapping("/ecritures/{ecritureId}/verify")
+    public ResponseEntity<EcritureDTO> verifyEcriture(@PathVariable Long ecritureId) {
+        return ResponseEntity.ok(ecritureService.verifyEcriture(ecritureId));
+    }
+
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<Void> handleDossierAccessDenied() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
+    }
+
+    @ExceptionHandler(org.springframework.security.authentication.AuthenticationCredentialsNotFoundException.class)
+    public ResponseEntity<Void> handleAuthenticationRequired() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
     @PutMapping("/lines/{ecritureId}")
     public ResponseEntity<String> updateEcriture(
             @PathVariable Long ecritureId,

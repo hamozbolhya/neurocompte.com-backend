@@ -20,6 +20,7 @@ public interface EcritureService {
     Ecriture updateEcriture(@NonNull Ecriture ecriture);
     Ecriture getEcritureById(@NonNull Long id);
     EcritureDTO getEcritureDetails(@NonNull Long ecritureId);
+    EcritureDTO verifyEcriture(@NonNull Long ecritureId);
     void deleteEcritures(@NonNull List<Long> ecritureIds);
 
     void updateCompte(String account, @NonNull List<Long> ecritureIds);

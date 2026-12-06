@@ -53,7 +53,7 @@ class EcritureFilterIntegrationTest {
         em = factory.getObject().createEntityManager();
         em.getTransaction().begin();
         EcritureRepository repository = new JpaRepositoryFactory(em).getRepository(EcritureRepository.class);
-        service = new EcritureServiceImpl(repository, null, null, null, null, null, null);
+        service = new EcritureServiceImpl(repository, null, null, null, null, null, null, null);
         cabinet = cabinet();
         dossier = dossier(cabinet);
         exercise = new Exercise();

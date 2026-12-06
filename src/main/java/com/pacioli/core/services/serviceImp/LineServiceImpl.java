@@ -2,6 +2,9 @@ package com.pacioli.core.services.serviceImp;
 
 import com.pacioli.core.models.Line;
 import com.pacioli.core.repositories.LineRepository;
+import com.pacioli.core.repositories.EcritureRepository;
+import jakarta.transaction.Transactional;
+import java.util.List;
 import com.pacioli.core.services.AuditService;
 import com.pacioli.core.services.LineService;
 import com.pacioli.core.services.UserService;
@@ -13,15 +16,23 @@ import java.util.Objects;
 @Service
 public class LineServiceImpl implements LineService {
     private final LineRepository lineRepository;
+    private final EcritureRepository ecritureRepository;
     private final AuditService auditService;
     private final UserService userService;
 
     public LineServiceImpl(LineRepository lineRepository,
                            AuditService auditService,
-                           UserService userService) {
+                           UserService userService, EcritureRepository ecritureRepository) {
         this.lineRepository = lineRepository;
         this.auditService = auditService;
         this.userService = userService;
+        this.ecritureRepository = ecritureRepository;
+    }
+
+    private void resetVerification(Line line) {
+        if (line.getEcriture() != null && line.getEcriture().getId() != null) {
+            ecritureRepository.resetVerification(List.of(line.getEcriture().getId()));
+        }
     }
 
     // ✅ Méthode utilitaire pour récupérer le cabinet cible
@@ -47,8 +58,10 @@ public class LineServiceImpl implements LineService {
     }
 
     @Override
+    @Transactional
     public Line addLine(@NonNull Line line) {
         Line savedLine = lineRepository.save(Objects.requireNonNull(line, "line"));
+        resetVerification(savedLine);
 
         // ✅ Audit avec cabinet cible
         Long targetCabinetId = getTargetCabinetId(savedLine);
@@ -70,6 +83,7 @@ public class LineServiceImpl implements LineService {
     }
 
     @Override
+    @Transactional
     public Line updateLine(@NonNull Long id, @NonNull Line updatedLine) {
         return lineRepository.findById(id).map(existingLine -> {
             // Sauvegarder l'ancien état pour l'audit
@@ -87,6 +101,7 @@ public class LineServiceImpl implements LineService {
             existingLine.setCredit(updatedLine.getCredit());
 
             Line savedLine = lineRepository.save(existingLine);
+            resetVerification(savedLine);
 
             // ✅ Audit avec cabinet cible
             Long targetCabinetId = getTargetCabinetId(savedLine);
@@ -120,6 +135,7 @@ public class LineServiceImpl implements LineService {
     }
 
     @Override
+    @Transactional
     public void deleteLine(@NonNull Long id) {
         Line line = lineRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Line not found with ID: " + id));
@@ -141,5 +157,6 @@ public class LineServiceImpl implements LineService {
         );
 
         lineRepository.deleteById(id);
+        resetVerification(line);
     }
 }

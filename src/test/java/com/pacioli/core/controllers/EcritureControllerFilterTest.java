@@ -1,6 +1,7 @@
 package com.pacioli.core.controllers;
 
 import com.pacioli.core.DTO.EcritureFilter;
+import com.pacioli.core.enums.EcritureStatus;
 import com.pacioli.core.Exceptions.GlobalExceptionHandler;
 import com.pacioli.core.repositories.UserRepository;
 import com.pacioli.core.services.DossierService;
@@ -88,7 +89,7 @@ class EcritureControllerFilterTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"startDate,not-a-date", "endDate,2026-02-30", "debit,invalid", "credit,invalid"})
+    @CsvSource({"startDate,not-a-date", "endDate,2026-02-30", "debit,invalid", "credit,invalid", "status,INVALID"})
     void malformedDatesAndAmountsReturnBadRequest(String parameter, String value) throws Exception {
         mvc.perform(request().param(parameter, value)).andExpect(status().isBadRequest());
         verifyNoInteractions(ecritureService);
@@ -116,6 +117,18 @@ class EcritureControllerFilterTest {
         when(exerciseService.validateExerciseAndCabinet(162L, 5L)).thenReturn(false);
         mvc.perform(request().param("exerciseId", "162")).andExpect(status().isBadRequest());
         verifyNoInteractions(ecritureService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"VERIFIED", "UNVERIFIED"})
+    void bindsValidationStatus(String status) throws Exception {
+        authorize(true);
+        EcritureFilter expected = new EcritureFilter(null, null, null, null, null, null, null,
+                EcritureStatus.valueOf(status));
+        when(ecritureService.filterEcritures(null, 5L, 142L, expected, 0, 20))
+                .thenReturn(Page.empty(PageRequest.of(0, 20)));
+        mvc.perform(request().param("status", status)).andExpect(status().isOk());
+        verify(ecritureService).filterEcritures(null, 5L, 142L, expected, 0, 20);
     }
 
     private MockHttpServletRequestBuilder request() {

@@ -3,6 +3,7 @@ package com.pacioli.core.controllers;
 import com.pacioli.core.DTO.EcritureDTO;
 import com.pacioli.core.DTO.EcritureExportDTO;
 import com.pacioli.core.DTO.EcritureFilter;
+import com.pacioli.core.enums.EcritureStatus;
 import com.pacioli.core.DTO.LineDTO;
 import com.pacioli.core.models.Ecriture;
 import com.pacioli.core.models.Journal;
@@ -64,6 +65,7 @@ public class EcritureController {
             @RequestParam(value = "label", required = false) String label,
             @RequestParam(value = "debit", required = false) Double debit,
             @RequestParam(value = "credit", required = false) Double credit,
+            @RequestParam(value = "status", required = false) EcritureStatus status,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size,
             @AuthenticationPrincipal org.springframework.security.core.userdetails.User principal) {
@@ -94,7 +96,7 @@ public class EcritureController {
 
         Page<EcritureDTO> ecritures;
         ecritures = ecritureService.filterEcritures(exerciseId, cid, did,
-                new EcritureFilter(startDate, endDate, journal, account, label, debit, credit), page, size);
+                new EcritureFilter(startDate, endDate, journal, account, label, debit, credit, status), page, size);
         return ResponseEntity.ok(ecritures);
     }
 
@@ -188,6 +190,11 @@ public class EcritureController {
     @PatchMapping("/ecritures/{ecritureId}/verify")
     public ResponseEntity<EcritureDTO> verifyEcriture(@PathVariable Long ecritureId) {
         return ResponseEntity.ok(ecritureService.verifyEcriture(ecritureId));
+    }
+
+    @PatchMapping("/ecritures/{ecritureId}/unverify")
+    public ResponseEntity<EcritureDTO> unverifyEcriture(@PathVariable Long ecritureId) {
+        return ResponseEntity.ok(ecritureService.unverifyEcriture(ecritureId));
     }
 
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)

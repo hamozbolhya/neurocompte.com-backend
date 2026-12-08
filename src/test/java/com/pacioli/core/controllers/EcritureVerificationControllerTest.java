@@ -87,7 +87,34 @@ class EcritureVerificationControllerTest {
     void malformedIdsAreBadRequestsWithoutCallingService() throws Exception {
         mvc.perform(get("/api/ecritures/ecritures/invalid")).andExpect(status().isBadRequest());
         mvc.perform(patch("/api/ecritures/ecritures/invalid/verify")).andExpect(status().isBadRequest());
+        mvc.perform(patch("/api/ecritures/ecritures/invalid/unverify")).andExpect(status().isBadRequest());
         verifyNoInteractions(service);
+    }
+
+    @Test
+    void unverifyingNeedsNoBodyAndReturnsUpdatedDetails() throws Exception {
+        EcritureDTO dto = new EcritureDTO();
+        dto.setId(12821L);
+        dto.setStatus(EcritureStatus.UNVERIFIED);
+        dto.setIsLast(true);
+        when(service.unverifyEcriture(12821L)).thenReturn(dto);
+        mvc.perform(patch("/api/ecritures/ecritures/12821/unverify"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("status").value("UNVERIFIED"))
+                .andExpect(jsonPath("nextEcritureId").value(nullValue()))
+                .andExpect(jsonPath("isLast").value(true));
+    }
+
+    @Test
+    void unverifyingMapsSecurityMissingAndInvalidErrors() throws Exception {
+        when(service.unverifyEcriture(12L)).thenThrow(
+                new AuthenticationCredentialsNotFoundException("Authentication required"),
+                new AccessDeniedException("Dossier access denied"),
+                new ResourceNotFoundException("Ecriture not found"),
+                new IllegalArgumentException("ecritureId must be positive"));
+        for (int expected : new int[]{401, 403, 404, 400}) {
+            mvc.perform(patch("/api/ecritures/ecritures/12/unverify")).andExpect(status().is(expected));
+        }
     }
 
     @Test

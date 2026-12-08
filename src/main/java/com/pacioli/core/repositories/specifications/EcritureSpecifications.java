@@ -31,6 +31,9 @@ public final class EcritureSpecifications {
                         cb.between(root.get("entryDate"), exercise.get("startDate"), exercise.get("endDate")));
                 predicates.add(cb.exists(exerciseQuery));
             }
+            if (filter.status() != null) {
+                predicates.add(cb.equal(root.get("status"), filter.status()));
+            }
             if (filter.startDate() != null) {
                 predicates.add(cb.greaterThanOrEqualTo(root.get("entryDate"), filter.startDate()));
             }

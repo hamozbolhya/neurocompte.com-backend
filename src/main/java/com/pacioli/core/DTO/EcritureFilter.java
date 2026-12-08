@@ -1,10 +1,16 @@
 package com.pacioli.core.DTO;
 
+import com.pacioli.core.enums.EcritureStatus;
 import java.time.LocalDate;
 import java.util.Locale;
 
 public record EcritureFilter(LocalDate startDate, LocalDate endDate, String journal,
-                             String account, String label, Double debit, Double credit) {
+                             String account, String label, Double debit, Double credit, EcritureStatus status) {
+    public EcritureFilter(LocalDate startDate, LocalDate endDate, String journal,
+                          String account, String label, Double debit, Double credit) {
+        this(startDate, endDate, journal, account, label, debit, credit, null);
+    }
+
     public EcritureFilter {
         journal = normalize(journal);
         account = normalize(account);

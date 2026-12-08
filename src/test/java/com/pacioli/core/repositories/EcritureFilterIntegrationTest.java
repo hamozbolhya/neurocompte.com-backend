@@ -2,6 +2,7 @@ package com.pacioli.core.repositories;
 
 import com.pacioli.core.DTO.EcritureDTO;
 import com.pacioli.core.DTO.EcritureFilter;
+import com.pacioli.core.enums.EcritureStatus;
 import com.pacioli.core.models.*;
 import com.pacioli.core.services.serviceImp.EcritureServiceImpl;
 import jakarta.persistence.EntityManager;
@@ -156,6 +157,27 @@ class EcritureFilterIntegrationTest {
         assertBadRequest(emptyFilter(), 0, 0);
         assertBadRequest(new EcritureFilter(null, null, null, null, null, Double.NaN, null), 0, 20);
         assertBadRequest(new EcritureFilter(null, null, null, null, null, null, Double.POSITIVE_INFINITY), 0, 20);
+    }
+
+    @Test
+    void filtersStatusBeforePaginationAndKeepsAllLinesAndScope() {
+        em.find(Ecriture.class, first.getId()).setStatus(EcritureStatus.VERIFIED);
+        em.flush();
+        var verified = new EcritureFilter(null, null, null, null, null, null, null, EcritureStatus.VERIFIED);
+        var unverified = new EcritureFilter(null, null, null, null, null, null, null, EcritureStatus.UNVERIFIED);
+        var result = search(verified, 0, 1);
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getContent()).extracting(EcritureDTO::getId).containsExactly(first.getId());
+        assertThat(result.getContent().get(0).getLines()).hasSize(3);
+        assertThat(search(verified, 1, 1)).isEmpty();
+        assertThat(search(unverified, 0, 1).getTotalElements()).isEqualTo(2);
+        assertThat(search(unverified, 0, 1).getContent()).extracting(EcritureDTO::getId)
+                .containsExactly(second.getId());
+        assertThat(search(unverified, 1, 1).getContent()).hasSize(1);
+        assertThat(search(new EcritureFilter(null, null, "AC", "6122", null, null, null,
+                EcritureStatus.UNVERIFIED), 0, 20)).isEmpty();
+        assertThat(service.filterEcritures(exercise.getId(), cabinet.getId(), -1L, verified, 0, 20)).isEmpty();
+        assertThat(search(emptyFilter(), 0, 20).getTotalElements()).isEqualTo(3);
     }
 
     private void assertBadRequest(EcritureFilter filter, int page, int size) {

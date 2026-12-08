@@ -10,6 +10,8 @@ import com.pacioli.core.services.serviceImp.EcritureServiceImpl;
 import com.pacioli.core.services.serviceImp.LineServiceImpl;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -150,6 +152,35 @@ class EcritureVerificationIntegrationTest {
     }
 
     @Test
+    void unverifyingIsIdempotentPreservesAccountingAndReopensNavigation() {
+        for (Ecriture entry : List.of(first, second, third)) service.verifyEcriture(entry.getId());
+        em.clear();
+        var result = service.unverifyEcriture(first.getId());
+        assertThat(result.getStatus()).isEqualTo(EcritureStatus.UNVERIFIED);
+        assertThat(result.getNextEcritureId()).isNull();
+        assertThat(result.getIsLast()).isTrue();
+        em.clear();
+        service.unverifyEcriture(first.getId());
+        verify(audit, times(1)).logSuccessWithTargetCabinet(eq(user), eq("UNVERIFY"), eq("Ecriture"),
+                eq(first.getId()), anyString(), eq(Map.of("status", EcritureStatus.VERIFIED)),
+                eq(Map.of("status", EcritureStatus.UNVERIFIED)), eq(dossier.getCabinet().getId()), anyString());
+        em.flush();
+        em.clear();
+        Ecriture stored = em.find(Ecriture.class, first.getId());
+        assertThat(stored.getStatus()).isEqualTo(EcritureStatus.UNVERIFIED);
+        assertThat(stored.getEntryDate()).isEqualTo(first.getEntryDate());
+        assertThat(stored.getExchangeRate()).isEqualTo(1.5);
+        assertThat(stored.getAmountUpdated()).isNull();
+        assertThat(stored.getManuallyUpdated()).isFalse();
+        assertThat(stored.getManualUpdateDate()).isNull();
+        assertThat(stored.getLines()).extracting(Line::getDebit).containsExactlyInAnyOrder(100.0, 0.0);
+        assertThat(stored.getLines()).extracting(Line::getCredit).containsExactlyInAnyOrder(0.0, 100.0);
+        assertThat(service.getEcritureDetails(second.getId()).getNextEcritureId()).isEqualTo(first.getId());
+        assertThat(service.getEcritureDetails(third.getId()).getNextEcritureId()).isEqualTo(first.getId());
+        assertThat(service.verifyEcriture(first.getId()).getStatus()).isEqualTo(EcritureStatus.VERIFIED);
+    }
+
+    @Test
     void readingLegacyNullAmountUpdatedDoesNotWriteToTheDatabase() {
         var result = service.getEcritureDetails(first.getId());
         assertThat(result.getAmountUpdated()).isFalse();
@@ -165,10 +196,13 @@ class EcritureVerificationIntegrationTest {
     void unauthenticatedAndOtherCabinetUsersCannotReadOrVerify() {
         assertThatThrownBy(() -> service.getEcritureDetails(foreign.getId())).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.verifyEcriture(foreign.getId())).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.unverifyEcriture(foreign.getId())).isInstanceOf(AccessDeniedException.class);
         when(users.getCurrentUser()).thenReturn(null);
         assertThatThrownBy(() -> service.getEcritureDetails(first.getId()))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
         assertThatThrownBy(() -> service.verifyEcriture(first.getId()))
+                .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
+        assertThatThrownBy(() -> service.unverifyEcriture(first.getId()))
                 .isInstanceOf(AuthenticationCredentialsNotFoundException.class);
         em.clear();
         assertThat(em.find(Ecriture.class, foreign.getId()).getStatus()).isEqualTo(EcritureStatus.UNVERIFIED);
@@ -192,6 +226,8 @@ class EcritureVerificationIntegrationTest {
         assertThatThrownBy(() -> service.verifyEcriture(0L)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.getEcritureDetails(Long.MAX_VALUE)).isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> service.verifyEcriture(Long.MAX_VALUE)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.unverifyEcriture(0L)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.unverifyEcriture(Long.MAX_VALUE)).isInstanceOf(ResourceNotFoundException.class);
         verifyNoInteractions(audit);
     }
 
@@ -268,8 +304,10 @@ class EcritureVerificationIntegrationTest {
         assertThat(em.find(Ecriture.class, second.getId()).getStatus()).isEqualTo(EcritureStatus.VERIFIED);
     }
 
-    @Test
-    void concurrentVerificationOnlyTransitionsOnce() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void concurrentStatusChangesOnlyTransitionOnce(boolean verifying) throws Exception {
+        if (!verifying) service.verifyEcriture(first.getId());
         em.getTransaction().commit();
         var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
         var ready = new java.util.concurrent.CountDownLatch(2);
@@ -281,7 +319,7 @@ class EcritureVerificationIntegrationTest {
                 var repo = new JpaRepositoryFactory(concurrent).getRepository(EcritureRepository.class);
                 ready.countDown();
                 if (!start.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Start timed out");
-                int changed = repo.markVerified(first.getId());
+                int changed = verifying ? repo.markVerified(first.getId()) : repo.markUnverified(first.getId());
                 concurrent.getTransaction().commit();
                 return changed;
             } finally {
@@ -301,7 +339,7 @@ class EcritureVerificationIntegrationTest {
             executor.shutdownNow();
         }
         em.clear();
-        assertThat(em.find(Ecriture.class, first.getId()).getStatus()).isEqualTo(EcritureStatus.VERIFIED);
+        assertThat(em.find(Ecriture.class, first.getId()).getStatus()).isEqualTo(verifying ? EcritureStatus.VERIFIED : EcritureStatus.UNVERIFIED);
     }
 
     @Test

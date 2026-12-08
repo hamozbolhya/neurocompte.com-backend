@@ -36,6 +36,13 @@ public interface EcritureRepository extends JpaRepository<Ecriture, Long>, JpaSp
     @Modifying(flushAutomatically = true)
     @Query("""
             UPDATE Ecriture e SET e.status = com.pacioli.core.enums.EcritureStatus.UNVERIFIED
+            WHERE e.id = :id AND e.status = com.pacioli.core.enums.EcritureStatus.VERIFIED
+            """)
+    int markUnverified(@Param("id") Long id);
+
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            UPDATE Ecriture e SET e.status = com.pacioli.core.enums.EcritureStatus.UNVERIFIED
             WHERE e.id IN :ids
             """)
     void resetVerification(@Param("ids") List<Long> ids);

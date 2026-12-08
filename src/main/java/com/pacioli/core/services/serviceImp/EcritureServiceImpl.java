@@ -353,6 +353,24 @@ public class EcritureServiceImpl implements EcritureService {
         return dto;
     }
 
+    @Override
+    @Transactional
+    public EcritureDTO unverifyEcriture(@NonNull Long ecritureId) {
+        User user = requireCurrentUser();
+        Ecriture ecriture = loadDetails(ecritureId);
+        requireDossierAccess(user, ecriture);
+        if (ecritureRepository.markUnverified(ecritureId) == 1) {
+            auditService.logSuccessWithTargetCabinet(user, "UNVERIFY", "Ecriture", ecritureId,
+                    "Ecriture-" + ecritureId, Map.of("status", EcritureStatus.VERIFIED),
+                    Map.of("status", EcritureStatus.UNVERIFIED),
+                    getTargetCabinetId(ecriture), getTargetCabinetName(ecriture));
+        }
+        // Change status only; accounting fields and manual edit metadata stay untouched.
+        EcritureDTO dto = withNavigation(ecriture);
+        dto.setStatus(EcritureStatus.UNVERIFIED);
+        return dto;
+    }
+
     private User requireCurrentUser() {
         User user = userService.getCurrentUser();
         if (user == null || user.getId() == null) {

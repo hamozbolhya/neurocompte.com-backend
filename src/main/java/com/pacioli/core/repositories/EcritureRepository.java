@@ -1,6 +1,7 @@
 package com.pacioli.core.repositories;
 
 import com.pacioli.core.DTO.EcritureExportDTO;
+import com.pacioli.core.enums.EcritureStatus;
 import com.pacioli.core.models.Ecriture;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -165,6 +166,7 @@ public interface EcritureRepository extends JpaRepository<Ecriture, Long>, JpaSp
                     AND (:exerciseId IS NULL OR ex.id = :exerciseId)
                     AND e.entryDate BETWEEN COALESCE(:startDate, e.entryDate) AND COALESCE(:endDate, CURRENT_DATE)
                     AND (:journalId IS NULL OR e.journal.id = :journalId)
+                    AND (:status IS NULL OR e.status = :status)
                 ORDER BY e.entryDate DESC, e.uniqueEntryNumber, l.id
             """)
     List<EcritureExportDTO> findEcrituresByFilters(
@@ -172,7 +174,8 @@ public interface EcritureRepository extends JpaRepository<Ecriture, Long>, JpaSp
             @Param("exerciseId") Long exerciseId,
             @Param("journalId") Long journalId,
             @Param("startDate") LocalDate startDate,
-            @Param("endDate") LocalDate endDate
+            @Param("endDate") LocalDate endDate,
+            @Param("status") EcritureStatus status
     );
 
     @Query("SELECT COUNT(e) FROM Ecriture e WHERE e.manuallyUpdated = true")

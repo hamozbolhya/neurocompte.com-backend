@@ -999,7 +999,7 @@ public class EcritureServiceImpl implements EcritureService {
 
     @Override
     public List<EcritureExportDTO> exportEcritures(@NonNull Long dossierId, Long exerciseId, Long journalId,
-                                                   LocalDate startDate, LocalDate endDate) {
-        return ecritureRepository.findEcrituresByFilters(dossierId, exerciseId, journalId, startDate, endDate);
+                                                   LocalDate startDate, LocalDate endDate, EcritureStatus status) {
+        return ecritureRepository.findEcrituresByFilters(dossierId, exerciseId, journalId, startDate, endDate, status);
     }
 }

@@ -306,6 +306,7 @@ public class EcritureController {
             @RequestParam(value = "journalId", required = false) Long journalId,
             @RequestParam(value = "startDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam(value = "endDate", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate,
+            @RequestParam(value = "status", required = false) EcritureStatus status,
             @AuthenticationPrincipal org.springframework.security.core.userdetails.User principal) {
 
         log.info("User {} exporting ecritures for dossier: {}", principal.getUsername(), dossierId);
@@ -328,7 +329,7 @@ public class EcritureController {
 
         List<EcritureExportDTO> exportData;
         exportData = ecritureService.exportEcritures(
-                did, exerciseId, journalId, startDate, endDate);
+                did, exerciseId, journalId, startDate, endDate, status);
 
         return exportData;
     }

@@ -131,6 +131,32 @@ class EcritureControllerFilterTest {
         verify(ecritureService).filterEcritures(null, 5L, 142L, expected, 0, 20);
     }
 
+    @ParameterizedTest
+    @CsvSource({"VERIFIED", "UNVERIFIED"})
+    void exportBindsValidationStatusWithOtherFilters(String status) throws Exception {
+        authorize(true);
+        var end = LocalDate.parse("2026-12-31");
+        when(ecritureService.exportEcritures(142L, 162L, 9L, null, end, EcritureStatus.valueOf(status)))
+                .thenReturn(java.util.List.of());
+        mvc.perform(get("/api/ecritures/export").param("dossierId", "142")
+                .param("exerciseId", "162").param("journalId", "9").param("endDate", "2026-12-31")
+                .param("status", status)).andExpect(status().isOk());
+        verify(ecritureService).exportEcritures(142L, 162L, 9L, null, end, EcritureStatus.valueOf(status));
+    }
+
+    @Test
+    void exportWithoutStatusKeepsAllEntriesAndRejectsInvalidStatus() throws Exception {
+        authorize(true);
+        when(ecritureService.exportEcritures(eq(142L), isNull(), isNull(), isNull(), any(), isNull()))
+                .thenReturn(java.util.List.of());
+        mvc.perform(get("/api/ecritures/export").param("dossierId", "142")).andExpect(status().isOk());
+        verify(ecritureService).exportEcritures(eq(142L), isNull(), isNull(), isNull(), any(), isNull());
+        clearInvocations(ecritureService);
+        mvc.perform(get("/api/ecritures/export").param("dossierId", "142").param("status", "INVALID"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(ecritureService);
+    }
+
     private MockHttpServletRequestBuilder request() {
         return get("/api/ecritures/filter").param("cabinetId", "5").param("dossierId", "142");
     }

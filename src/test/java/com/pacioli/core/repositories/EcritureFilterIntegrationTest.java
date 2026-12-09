@@ -1,6 +1,7 @@
 package com.pacioli.core.repositories;
 
 import com.pacioli.core.DTO.EcritureDTO;
+import com.pacioli.core.DTO.EcritureExportDTO;
 import com.pacioli.core.DTO.EcritureFilter;
 import com.pacioli.core.enums.EcritureStatus;
 import com.pacioli.core.models.*;
@@ -178,6 +179,25 @@ class EcritureFilterIntegrationTest {
                 EcritureStatus.UNVERIFIED), 0, 20)).isEmpty();
         assertThat(service.filterEcritures(exercise.getId(), cabinet.getId(), -1L, verified, 0, 20)).isEmpty();
         assertThat(search(emptyFilter(), 0, 20).getTotalElements()).isEqualTo(3);
+    }
+
+    @Test
+    void exportFiltersValidationStatusWithoutLosingLinesOrAccountingFields() {
+        em.find(Ecriture.class, first.getId()).setStatus(EcritureStatus.VERIFIED);
+        em.flush();
+        var end = date("2026-12-31");
+        var verified = service.exportEcritures(dossier.getId(), exercise.getId(), null, null, end, EcritureStatus.VERIFIED);
+        assertThat(verified).hasSize(3);
+        assertThat(verified).extracting(EcritureExportDTO::getLineLabel)
+                .containsExactlyInAnyOrder("Steel 100%_ready!", "Steel parts", "Supplier");
+        assertThat(verified).extracting(EcritureExportDTO::getDebit).containsExactlyInAnyOrder(100.0, 100.0, 0.0);
+        assertThat(service.exportEcritures(dossier.getId(), exercise.getId(), null, null, end, EcritureStatus.UNVERIFIED))
+                .extracting(EcritureExportDTO::getLineLabel).containsExactlyInAnyOrder("Steel plates", "Sales");
+        assertThat(service.exportEcritures(dossier.getId(), exercise.getId(), null, null, end, null)).hasSize(5);
+        assertThat(service.exportEcritures(dossier.getId(), null, null, null, end, null)).hasSize(6);
+        assertThat(service.exportEcritures(dossier.getId(), exercise.getId(), second.getJournal().getId(), null, end, EcritureStatus.VERIFIED)).isEmpty();
+        assertThat(service.exportEcritures(dossier.getId(), exercise.getId(), null, date("2026-11-02"), end, EcritureStatus.VERIFIED)).isEmpty();
+        assertThat(service.exportEcritures(-1L, exercise.getId(), null, null, end, EcritureStatus.VERIFIED)).isEmpty();
     }
 
     private void assertBadRequest(EcritureFilter filter, int page, int size) {

@@ -2,6 +2,7 @@ package com.pacioli.core.services;
 
 import com.pacioli.core.DTO.EcritureDTO;
 import com.pacioli.core.DTO.EcritureExportDTO;
+import com.pacioli.core.enums.EcritureStatus;
 import com.pacioli.core.DTO.EcritureFilter;
 import com.pacioli.core.models.Ecriture;
 import org.springframework.data.domain.Page;
@@ -29,5 +30,5 @@ public interface EcritureService {
 
     Ecriture updateEcriture(@NonNull Long ecritureId, @NonNull Ecriture ecritureRequest);
 
-    List<EcritureExportDTO> exportEcritures(@NonNull Long dossierId, Long exerciseId, Long journalId, LocalDate startDate, LocalDate endDate);
+    List<EcritureExportDTO> exportEcritures(@NonNull Long dossierId, Long exerciseId, Long journalId, LocalDate startDate, LocalDate endDate, EcritureStatus status);
 }

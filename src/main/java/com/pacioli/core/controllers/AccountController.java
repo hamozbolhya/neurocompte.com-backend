@@ -1,5 +1,12 @@
 package com.pacioli.core.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+
+
 import com.pacioli.core.models.Account;
 import com.pacioli.core.repositories.UserRepository;
 import com.pacioli.core.services.AccountService;
@@ -16,6 +23,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
+@Tag(name = "Comptes comptables", description = "Plan comptable et comptes associés aux dossiers et journaux.")
 @RestController
 @RequestMapping("/api/accounts")
 public class AccountController {
@@ -31,12 +39,16 @@ public class AccountController {
     private SecurityHelper securityHelper;
 
     // Get All Accounts
+    @Operation(operationId = "account_getAllAccounts_get", summary = "Lister les comptes comptables",
+            description = "Retourne la liste des comptes du référentiel.")
     @GetMapping
     public ResponseEntity<List<Account>> getAllAccounts() {
         List<Account> accounts = accountService.getAllAccounts();
         return ResponseEntity.ok(accounts);
     }
 
+    @Operation(operationId = "account_getAccountsByDossierId_get_by_dossier_dossierId", summary = "Lister les comptes d’un dossier",
+            description = "Contrôle l’accès au dossier avant de retourner son plan comptable.")
     @GetMapping("/by-dossier/{dossierId}")
     public ResponseEntity<List<Account>> getAccountsByDossierId(
             @PathVariable Long dossierId,
@@ -62,6 +74,8 @@ public class AccountController {
     }
 
     // Create Account
+    @Operation(operationId = "account_createAccount_post", summary = "Créer un compte comptable",
+            description = "Crée le compte à partir de son numéro, libellé et rattachements fournis.")
     @PostMapping
     public ResponseEntity<Account> createAccount(@RequestBody Account account) {
         Account createdAccount = accountService.createAccount(Objects.requireNonNull(account, "account"));
@@ -69,6 +83,8 @@ public class AccountController {
     }
 
     // Update Account
+    @Operation(operationId = "account_updateAccount_put_id", summary = "Modifier un compte comptable",
+            description = "Met à jour le compte identifié dans le chemin avec les données fournies.")
     @PutMapping("/{id}")
     public ResponseEntity<Account> updateAccount(
             @PathVariable Long id,
@@ -79,6 +95,11 @@ public class AccountController {
     }
 
     // Delete Account
+    @Operation(operationId = "account_deleteAccounts_delete", summary = "Supprimer plusieurs comptes",
+            description = "Le corps est un tableau d’IDs numériques de comptes. Réponse 204 sans contenu.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Opération effectuée, sans contenu", content = @Content)
+    })
     @DeleteMapping
     public ResponseEntity<Void> deleteAccounts(@RequestBody List<Long> ids) {
         accountService.deleteAccounts(Objects.requireNonNull(ids, "ids"));
@@ -86,6 +107,8 @@ public class AccountController {
     }
 
     // Find Account by ID
+    @Operation(operationId = "account_findAccountById_get_id", summary = "Consulter un compte",
+            description = "Retourne le compte identifié par son ID numérique, distinct du numéro de compte.")
     @GetMapping("/{id}")
     public ResponseEntity<Account> findAccountById(@PathVariable Long id) {
         Account account = accountService.findAccountById(Objects.requireNonNull(id, "id"));
@@ -93,6 +116,8 @@ public class AccountController {
     }
 
     // Find Accounts by Journal ID
+    @Operation(operationId = "account_findAccountsByJournalId_get_journal_journalId", summary = "Lister les comptes d’un journal",
+            description = "Retourne les comptes associés au journal demandé.")
     @GetMapping("/journal/{journalId}")
     public ResponseEntity<List<Account>> findAccountsByJournalId(@PathVariable Long journalId) {
         List<Account> accounts = accountService.findAccountsByJournalId(journalId);

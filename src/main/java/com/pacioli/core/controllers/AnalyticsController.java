@@ -1,6 +1,13 @@
 // AnalyticsController.java - Fixed version
 package com.pacioli.core.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+
+
 import com.pacioli.core.DTO.analytics.AdminAnalyticsDTO;
 import com.pacioli.core.DTO.analytics.CabinetAnalytics;
 import com.pacioli.core.enums.PieceStatus;
@@ -32,6 +39,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+@Tag(name = "Statistiques", description = "Tableaux de bord, diagnostics et caches. Toutes ces routes nécessitent l’autorité PACIOLI.")
 @RestController
 @RequestMapping("/api/analytics")
 @RequiredArgsConstructor
@@ -49,6 +57,12 @@ public class AnalyticsController {
     @Autowired
     private CacheManager cacheManager;
 
+    @Operation(operationId = "analytics_getCabinetAnalytics_get_cabinet", summary = "Consulter les statistiques des cabinets",
+            description = "Retourne les statistiques du cabinet sélectionné par cabinetId, ou la section cabinets sur la route /admin/cabinets. refresh=true invalide le cache concerné avant recalcul. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/cabinet")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Map<String, Object>> getCabinetAnalytics(
@@ -89,6 +103,13 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getCabinetAnalyticsForPeriod_get_cabinet_period", summary = "Consulter les statistiques d’un cabinet sur une période",
+            description = "cabinetId, startDate et endDate sont obligatoires. Les dates sont au format yyyy-MM-dd ; une période inversée retourne 400. refresh=true invalide le cache. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/cabinet/period")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Map<String, Object>> getCabinetAnalyticsForPeriod(
@@ -141,6 +162,12 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getAdminAnalytics_get_admin", summary = "Consulter le tableau de bord global",
+            description = "Agrège les statistiques des cabinets, pièces, dossiers et historiques. refresh=true invalide le cache global. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<AdminAnalyticsDTO> getAdminAnalytics(
@@ -167,6 +194,13 @@ public class AnalyticsController {
     }
 
 
+    @Operation(operationId = "analytics_getAdminAnalyticsForPeriod_get_admin_period", summary = "Consulter le tableau de bord sur une période",
+            description = "Agrège les statistiques entre startDate et endDate. Une période inversée retourne 400 ; refresh=true force le recalcul. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/period")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<AdminAnalyticsDTO> getAdminAnalyticsForPeriod(
@@ -206,6 +240,12 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getCabinetAnalytics_get_admin_cabinets", summary = "Consulter les statistiques des cabinets",
+            description = "Retourne les statistiques du cabinet sélectionné par cabinetId, ou la section cabinets sur la route /admin/cabinets. refresh=true invalide le cache concerné avant recalcul. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/cabinets")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<AdminAnalyticsDTO> getCabinetAnalytics() {
@@ -225,6 +265,12 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getPieceStatistics_get_admin_pieces", summary = "Consulter les statistiques globales des pièces",
+            description = "Retourne la section pieceStats du tableau de bord. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/pieces")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getPieceStatistics() {
@@ -240,6 +286,12 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getDossierStatistics_get_admin_dossiers", summary = "Consulter les statistiques globales des dossiers",
+            description = "Retourne la section dossierStats du tableau de bord. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/dossiers")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getDossierStatistics() {
@@ -255,6 +307,12 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getHistoriqueStatistics_get_admin_historique", summary = "Consulter les statistiques des historiques",
+            description = "Retourne la section historiqueStats du tableau de bord. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/historique")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getHistoriqueStatistics() {
@@ -270,6 +328,12 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getForcedPiecesStatistics_get_admin_forced_pieces", summary = "Consulter les statistiques des pièces forcées",
+            description = "Retourne le total et les répartitions des pièces forcées par cabinet et dossier. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/forced-pieces")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getForcedPiecesStatistics() {
@@ -301,6 +365,13 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getForcedPiecesStatisticsForPeriod_get_admin_forced_pieces_period", summary = "Consulter les pièces forcées sur une période",
+            description = "Filtre les statistiques des pièces forcées entre les dates fournies. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/forced-pieces/period")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getForcedPiecesStatisticsForPeriod(
@@ -334,6 +405,13 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getCabinetForcedPiecesStatistics_get_admin_cabinet_cabinetId_forced_pieces", summary = "Consulter les pièces forcées d’un cabinet",
+            description = "Retourne le total et la répartition par dossier ; retourne 404 si le cabinet est absent du résultat. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/cabinet/{cabinetId}/forced-pieces")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getCabinetForcedPiecesStatistics(@PathVariable @NonNull Long cabinetId) {
@@ -370,6 +448,13 @@ public class AnalyticsController {
     }
 
     // Add these endpoints to your AnalyticsController.java
+    @Operation(operationId = "analytics_getManualUpdateStatistics_get_admin_manual_updates", summary = "Consulter les statistiques des modifications manuelles",
+            description = "Retourne les compteurs et répartitions des écritures et lignes modifiées manuellement. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Statistiques disponibles"),
+        @ApiResponse(responseCode = "204", description = "Opération effectuée, sans contenu", content = @Content),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/manual-updates")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getManualUpdateStatistics() {
@@ -414,6 +499,13 @@ public class AnalyticsController {
         manualUpdateStats.put("manualUpdatePercentage", analytics.getManualUpdateStats().getManualUpdatePercentage());
     }
 
+    @Operation(operationId = "analytics_getManualUpdateStatisticsForPeriod_get_admin_manual_updates_period", summary = "Consulter les modifications manuelles sur une période",
+            description = "Filtre les statistiques de modifications manuelles entre les dates fournies. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/manual-updates/period")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getManualUpdateStatisticsForPeriod(
@@ -445,6 +537,13 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getCabinetManualUpdateStatistics_get_admin_cabinet_cabinetId_manual_updates", summary = "Consulter les modifications manuelles d’un cabinet",
+            description = "Retourne les statistiques de modifications manuelles du cabinet demandé. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/admin/cabinet/{cabinetId}/manual-updates")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Object> getCabinetManualUpdateStatistics(@PathVariable @NonNull Long cabinetId) {
@@ -479,6 +578,8 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_debugManualUpdatesRaw_get_debug_manual_updates_raw", summary = "Diagnostiquer les modifications manuelles",
+            description = "Endpoint de diagnostic : retourne les compteurs bruts utilisés par les statistiques. Autorité PACIOLI requise.")
     @GetMapping("/debug/manual-updates-raw")
     public ResponseEntity<Map<String, Object>> debugManualUpdatesRaw() {
         Map<String, Object> debug = new HashMap<>();
@@ -496,6 +597,8 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_debugCabinetPieces_get_debug_cabinet_pieces_cabinetId", summary = "Diagnostiquer les pièces d’un cabinet",
+            description = "Endpoint de diagnostic des pièces rattachées au cabinet demandé. Autorité PACIOLI requise.")
     @GetMapping("/debug/cabinet-pieces/{cabinetId}")
     public ResponseEntity<Map<String, Object>> debugCabinetPieces(@PathVariable @NonNull Long cabinetId) {
         Map<String, Object> debug = new HashMap<>();
@@ -544,6 +647,8 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_debugPieceCounts_get_debug_piece_counts", summary = "Diagnostiquer les compteurs de pièces",
+            description = "Compare les compteurs de pièces pour aider au diagnostic du tableau de bord. Autorité PACIOLI requise.")
     @GetMapping("/debug/piece-counts")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Map<String, Object>> debugPieceCounts() {
@@ -621,6 +726,8 @@ public class AnalyticsController {
         return ResponseEntity.ok(debug);
     }
 
+    @Operation(operationId = "analytics_debugSpecificCabinet_get_debug_specific_cabinet_cabinetId", summary = "Diagnostiquer un cabinet précis",
+            description = "Retourne les informations de diagnostic pour le cabinet demandé. Autorité PACIOLI requise.")
     @GetMapping("/debug/specific-cabinet/{cabinetId}")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Map<String, Object>> debugSpecificCabinet(@PathVariable @NonNull Long cabinetId) {
@@ -664,6 +771,8 @@ public class AnalyticsController {
         return ResponseEntity.ok(debug);
     }
 
+    @Operation(operationId = "analytics_debugAnalyticsBreakdown_get_debug_analytics_breakdown", summary = "Diagnostiquer la répartition des statistiques",
+            description = "Retourne les données de ventilation et les compteurs du tableau de bord. Autorité PACIOLI requise.")
     @GetMapping("/debug/analytics-breakdown")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Map<String, Object>> debugAnalyticsBreakdown() {
@@ -724,6 +833,12 @@ public class AnalyticsController {
         return ResponseEntity.ok(debug);
     }
 
+    @Operation(operationId = "analytics_clearAnalyticsCache_post_admin_clear_cache", summary = "Vider le cache des statistiques",
+            description = "Invalide les caches de statistiques ; les prochaines consultations recalculent les valeurs. Autorité PACIOLI requise.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @PostMapping("/admin/clear-cache")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Map<String, String>> clearAnalyticsCache() {
@@ -758,6 +873,8 @@ public class AnalyticsController {
         }
     }
 
+    @Operation(operationId = "analytics_getCacheStatus_get_admin_cache_status", summary = "Consulter l’état des caches de statistiques",
+            description = "Retourne les informations disponibles sur les caches du tableau de bord. Autorité PACIOLI requise.")
     @GetMapping("/admin/cache-status")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Map<String, Object>> getCacheStatus() {
@@ -811,6 +928,8 @@ public class AnalyticsController {
         return ResponseEntity.ok(status);
     }
 
+    @Operation(operationId = "analytics_debugCabinetCheck_get_debug_cabinet_check_cabinetId", summary = "Vérifier les données d’un cabinet",
+            description = "Endpoint de diagnostic des données et compteurs d’un cabinet. Autorité PACIOLI requise.")
     @GetMapping("/debug/cabinet-check/{cabinetId}")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Map<String, Object>> debugCabinetCheck(@PathVariable @NonNull Long cabinetId) {

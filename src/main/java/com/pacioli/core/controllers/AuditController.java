@@ -1,5 +1,12 @@
 package com.pacioli.core.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+
+
 import com.pacioli.core.models.AuditLog;
 import com.pacioli.core.repositories.AuditLogRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +23,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.UUID;
 
+@Tag(name = "Audit", description = "Consultation paginée du journal des actions.")
 @RestController
 @RequestMapping("/api/audit")
 @CrossOrigin(origins = "*")
@@ -24,6 +32,8 @@ public class AuditController {
     @Autowired
     private AuditLogRepository auditLogRepository;
 
+    @Operation(operationId = "audit_getAuditLogs_get", summary = "Rechercher dans le journal d’audit",
+            description = "Combine les filtres utilisateur, cabinets source/cible, dossier, entité, action et dates. Les dates ISO incluent une heure ; les bornes sont étendues au début et à la fin de la journée.")
     @GetMapping
     @PreAuthorize("hasRole('PACIOLI')")
     public ResponseEntity<Page<AuditLog>> getAuditLogs(
@@ -56,6 +66,8 @@ public class AuditController {
         return ResponseEntity.ok(logs);
     }
 
+    @Operation(operationId = "audit_getUserLogs_get_user_userId", summary = "Consulter l’audit d’un utilisateur",
+            description = "Pagination à partir de 0 ; résultats triés par date de création décroissante.")
     @GetMapping("/user/{userId}")
     @PreAuthorize("hasRole('PACIOLI')")
     public ResponseEntity<Page<AuditLog>> getUserLogs(
@@ -68,6 +80,8 @@ public class AuditController {
     }
 
     // ✅ VERSION CORRIGÉE - Pour les logs par cabinet utilisateur
+    @Operation(operationId = "audit_getUserCabinetLogs_get_user_cabinet_userCabinetId", summary = "Consulter l’audit par cabinet de l’utilisateur",
+            description = "Filtre sur le cabinet de l’auteur de l’action, distinct du cabinet cible.")
     @GetMapping("/user-cabinet/{userCabinetId}")
     @PreAuthorize("hasRole('PACIOLI')")
     public ResponseEntity<Page<AuditLog>> getUserCabinetLogs(
@@ -80,6 +94,8 @@ public class AuditController {
     }
 
     // ✅ VERSION CORRIGÉE - Pour les logs par cabinet cible
+    @Operation(operationId = "audit_getTargetCabinetLogs_get_target_cabinet_targetCabinetId", summary = "Consulter l’audit par cabinet cible",
+            description = "Filtre sur le cabinet concerné par l’action ; tri par date de création décroissante.")
     @GetMapping("/target-cabinet/{targetCabinetId}")
     @PreAuthorize("hasRole('PACIOLI')")
     public ResponseEntity<Page<AuditLog>> getTargetCabinetLogs(
@@ -91,6 +107,8 @@ public class AuditController {
         return ResponseEntity.ok(auditLogRepository.findByTargetCabinetIdOrderByCreatedAtDesc(targetCabinetId, pageable));
     }
 
+    @Operation(operationId = "audit_getEntityLogs_get_entity_entityType_entityId", summary = "Consulter l’historique d’une entité",
+            description = "Identifie une entité par entityType (par exemple Ecriture) et entityId ; tri décroissant par date.")
     @GetMapping("/entity/{entityType}/{entityId}")
     @PreAuthorize("hasRole('PACIOLI')")
     public ResponseEntity<Page<AuditLog>> getEntityLogs(

@@ -1,5 +1,12 @@
 package com.pacioli.core.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+
+
 import com.pacioli.core.DTO.CabinetDTO;
 import com.pacioli.core.DTO.CabinetStatsDTO;
 import com.pacioli.core.models.Cabinet;
@@ -29,6 +36,7 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Slf4j
+@Tag(name = "Cabinets", description = "Cabinets comptables, contrats, quotas, utilisateurs et statistiques.")
 @RestController
 @RequestMapping("/api/cabinets")
 public class CabinetController {
@@ -41,6 +49,8 @@ public class CabinetController {
     @Autowired
     private DossierRepository dossierRepository;
 
+    @Operation(operationId = "cabinet_addCabinet_post", summary = "Créer un cabinet et son contrat",
+            description = "Renseigner les coordonnées, l’ICE et les paramètres de contrat : dates, quota de pièces normales et quota de pages bancaires.")
     @PostMapping
     public Cabinet addCabinet(@RequestBody CabinetRequest request) {
         Optional<Cabinet> existingCabinet = cabinetService.findByIce(request.getIce());
@@ -71,6 +81,8 @@ public class CabinetController {
         private Integer bankStatementPageQuota;
     }
 
+    @Operation(operationId = "cabinet_updateCabinet_put_id", summary = "Modifier un cabinet",
+            description = "Met à jour les coordonnées et les paramètres contractuels pris en charge. Retourne success et message.")
     @PutMapping("/{id}")
     public ResponseEntity<Map<String, Object>> updateCabinet(
             @PathVariable Long id,
@@ -82,17 +94,26 @@ public class CabinetController {
         return ResponseEntity.ok(body);
     }
 
+    @Operation(operationId = "cabinet_deleteCabinet_delete_id", summary = "Supprimer un cabinet",
+            description = "Supprime le cabinet selon les règles du service. Réponse 204 sans contenu.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Opération effectuée, sans contenu", content = @Content)
+    })
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteCabinet(@PathVariable Long id) {
         cabinetService.deleteCabinet(Objects.requireNonNull(id, "id"));
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(operationId = "cabinet_fetchCabinetById_get_id", summary = "Consulter un cabinet",
+            description = "Retourne les coordonnées du cabinet et ses informations contractuelles.")
     @GetMapping("/{id}")
     public ResponseEntity<CabinetDTO> fetchCabinetById(@PathVariable Long id) {
         return ResponseEntity.ok(cabinetService.fetchCabinetById(Objects.requireNonNull(id, "id")));
     }
 
+    @Operation(operationId = "cabinet_fetchContractsByCabinetId_get_id_contracts", summary = "Paginer les contrats d’un cabinet",
+            description = "Retourne l’historique des contrats, leurs dates, quotas et consommations. Pagination de 50 éléments par défaut.")
     @GetMapping("/{id}/contracts")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<Page<CabinetContract>> fetchContractsByCabinetId(
@@ -102,6 +123,8 @@ public class CabinetController {
         return ResponseEntity.ok(cabinetService.fetchContractsByCabinetId(Objects.requireNonNull(id, "id"), page, size));
     }
 
+    @Operation(operationId = "cabinet_renewContract_post_id_renew", summary = "Renouveler le contrat d’un cabinet",
+            description = "Crée le renouvellement à partir des dates et quotas du corps CabinetRequest. Retourne un message de confirmation.")
     @PostMapping("/{id}/renew")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<String> renewContract(@PathVariable Long id, @RequestBody @NonNull CabinetRequest renewalRequest) {
@@ -109,6 +132,12 @@ public class CabinetController {
         return ResponseEntity.ok("Le contrat a été renouvelé avec succès.");
     }
 
+    @Operation(operationId = "cabinet_fetchAllCabinets_get", summary = "Lister les cabinets et leurs contrats",
+            description = "Retourne un tableau JSON de cabinets avec leurs contrats, leurs quotas et leurs consommations.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<String> fetchAllCabinets() {
@@ -142,6 +171,8 @@ public class CabinetController {
         }
     }
 
+    @Operation(operationId = "cabinet_assignCabinetToUser_post_cabinetId_assign_user_userId", summary = "Rattacher un utilisateur à un cabinet",
+            description = "Utilise l’ID numérique du cabinet et l’UUID de l’utilisateur. La réponse actuelle est un message texte, y compris en cas d’erreur métier.")
     @PostMapping("/{cabinetId}/assign-user/{userId}")
     public String assignCabinetToUser(
             @PathVariable Long cabinetId,
@@ -155,6 +186,12 @@ public class CabinetController {
         }
     }
 
+    @Operation(operationId = "cabinet_unassignCabinetFromUser_delete_userId_unassign_cabinet", summary = "Détacher un utilisateur de son cabinet",
+            description = "Le paramètre du chemin est l’UUID de l’utilisateur. Retourne un message de confirmation ou 404.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable")
+    })
     @DeleteMapping("/{userId}/unassign-cabinet")
     public ResponseEntity<?> unassignCabinetFromUser(@PathVariable UUID userId) {
         try {
@@ -165,6 +202,8 @@ public class CabinetController {
         }
     }
 
+    @Operation(operationId = "cabinet_getCabinetStatsForUser_get_cabinetId_stats_userEmail", summary = "Consulter les statistiques du cabinet pour un utilisateur",
+            description = "Identifie le cabinet par son ID et l’utilisateur par son adresse email dans le chemin.")
     @GetMapping("/{cabinetId}/stats/{userEmail}")
     public ResponseEntity<CabinetStatsDTO> getCabinetStatsForUser(
             @PathVariable Long cabinetId,
@@ -175,6 +214,12 @@ public class CabinetController {
         return ResponseEntity.ok(stats);
     }
 
+    @Operation(operationId = "cabinet_getAllCabinetsWithStats_get_with_stats", summary = "Lister les cabinets avec quotas et statistiques",
+            description = "Retourne les nombres de pièces et dossiers ainsi que les dates, quotas et consommations du contrat actif ou le plus récent.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @GetMapping("/with-stats")
     @PreAuthorize("hasAuthority('PACIOLI')")
     public ResponseEntity<List<Map<String, Object>>> getAllCabinetsWithStats() {

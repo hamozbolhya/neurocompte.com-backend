@@ -3,6 +3,7 @@ package com.pacioli.core.DTO;
 import com.pacioli.core.models.Exercise;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,6 +27,7 @@ public class DossierDTO {
     private Integer decimalPrecision = 2; // Default to 2 decimal places
 
     @Data
+    @Schema(name = "DossierCabinetReference", description = "Référence du cabinet propriétaire du dossier.")
     public static class CabinetDTO {
         private Long id;
     }

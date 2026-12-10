@@ -1,5 +1,12 @@
 package com.pacioli.core.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+
+
 import com.pacioli.core.DTO.DossierDTO;
 import com.pacioli.core.DTO.DossierRequest;
 import com.pacioli.core.DTO.PaysDTO;
@@ -31,6 +38,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
+@Tag(name = "Dossiers", description = "Entreprises clientes, exercices comptables et synchronisation avec le service IA.")
 @RestController
 @RequestMapping("/api/dossiers")
 public class DossierController {
@@ -51,6 +59,8 @@ public class DossierController {
     }
 
     @Validated
+    @Operation(operationId = "dossier_createDossier_post", summary = "Créer un dossier avec ses exercices",
+            description = "Le corps contient dossier et exercises. dossier.cabinet.id et dossier.pays.code sont requis. Contrôle l’accès au cabinet ; la création synchronise également la société avec le service IA.")
     @PostMapping
     public ResponseEntity<DossierDTO> createDossier(@Valid @RequestBody DossierRequest request,
                                                     @AuthenticationPrincipal org.springframework.security.core.userdetails.User principal) {
@@ -118,6 +128,8 @@ public class DossierController {
     }
 
     // Endpoint to get details of a dossier by ID
+    @Operation(operationId = "dossier_getDossierById_get_dossierId", summary = "Consulter un dossier",
+            description = "Retourne les détails d’un dossier accessible à l’utilisateur.")
     @GetMapping("/{dossierId}")
     public ResponseEntity<DossierDTO> getDossierById(@PathVariable Long dossierId,
                                                      @AuthenticationPrincipal org.springframework.security.core.userdetails.User principal) {
@@ -151,6 +163,8 @@ public class DossierController {
         }
     }
 
+    @Operation(operationId = "dossier_getDossiers_get", summary = "Paginer les dossiers de l’utilisateur",
+            description = "Retourne une page de dossiers ; page commence à 0 et size vaut 5 par défaut.")
     @GetMapping
     public Page<Dossier> getDossiers(
             @RequestParam(defaultValue = "0") int page,
@@ -165,6 +179,8 @@ public class DossierController {
         return dossierService.getDossiersForUser(userId, PageRequest.of(page, size));
     }
 
+    @Operation(operationId = "dossier_getDossiersByCabinetId_get_cabinet_cabinetId", summary = "Paginer les dossiers d’un cabinet",
+            description = "Contrôle l’accès au cabinet. Retourne une page de DossierDTO.")
     @GetMapping("/cabinet/{cabinetId}")
     public Page<DossierDTO> getDossiersByCabinetId(
             @PathVariable Long cabinetId,
@@ -195,6 +211,14 @@ public class DossierController {
         }
     }
 
+    @Operation(operationId = "dossier_updateExercises_put_dossierId_exercises", summary = "Mettre à jour les exercices d’un dossier",
+            description = "Le corps est une liste non vide d’exercices. Contrôle l’accès au dossier et applique les validations des périodes comptables.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "403", description = "Accès refusé ou compte indisponible"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @PutMapping("/{dossierId}/exercises")
     public ResponseEntity<Object> updateExercises(
             @PathVariable Long dossierId,
@@ -236,6 +260,14 @@ public class DossierController {
         }
     }
 
+    @Operation(operationId = "dossier_deleteExercises_delete_dossierId_exercises", summary = "Supprimer des exercices du dossier",
+            description = "Le corps est une liste non vide d’IDs d’exercices. Réponse 204 sans contenu après suppression.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Opération effectuée, sans contenu", content = @Content),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "403", description = "Accès refusé ou compte indisponible"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @DeleteMapping("/{dossierId}/exercises")
     public ResponseEntity<?> deleteExercises(
             @PathVariable Long dossierId,
@@ -274,6 +306,8 @@ public class DossierController {
         }
     }
 
+    @Operation(operationId = "dossier_updateDossier_put_details_id", summary = "Modifier les coordonnées d’un dossier",
+            description = "Met à jour le dossier identifié dans le chemin à partir du DossierDTO fourni, après contrôle d’accès.")
     @PutMapping("/details/{id}")
     public ResponseEntity<DossierDTO> updateDossier(
             @PathVariable Long id,
@@ -308,6 +342,14 @@ public class DossierController {
         }
     }
 
+    @Operation(operationId = "dossier_deleteDossier_delete_dossierId", summary = "Supprimer un dossier",
+            description = "Supprime le dossier accessible et ses données associées selon les règles du service. Réponse 204 sans contenu.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "204", description = "Opération effectuée, sans contenu", content = @Content),
+        @ApiResponse(responseCode = "403", description = "Accès refusé ou compte indisponible"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @DeleteMapping("/{dossierId}")
     public ResponseEntity<?> deleteDossier(
             @PathVariable Long dossierId,
@@ -346,6 +388,8 @@ public class DossierController {
         }
     }
 
+    @Operation(operationId = "dossier_updateActivity_put_dossierId_activity", summary = "Modifier l’activité du dossier",
+            description = "Le corps est un objet JSON avec la clé activity. Retourne le dossier mis à jour.")
     @PutMapping("/{dossierId}/activity")
     public ResponseEntity<DossierDTO> updateActivity(
             @PathVariable Long dossierId,
@@ -419,6 +463,12 @@ public class DossierController {
         }
     }
 
+    @Operation(operationId = "dossier_batchUpdateAiCompanies_post_batch_update_ai_companies", summary = "Synchroniser les dossiers avec le service IA",
+            description = "Opération de maintenance en lot. Met à jour les sociétés IA associées aux dossiers et retourne le bilan de synchronisation.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @PostMapping("/batch/update-ai-companies")
     public ResponseEntity<Map<String, Object>> batchUpdateAiCompanies(
             @AuthenticationPrincipal org.springframework.security.core.userdetails.User principal) {

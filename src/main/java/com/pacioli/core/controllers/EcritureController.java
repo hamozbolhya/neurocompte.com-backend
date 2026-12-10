@@ -1,5 +1,12 @@
 package com.pacioli.core.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+
+
 import com.pacioli.core.DTO.EcritureDTO;
 import com.pacioli.core.DTO.EcritureExportDTO;
 import com.pacioli.core.DTO.EcritureFilter;
@@ -35,6 +42,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
+@Tag(name = "Écritures", description = "Saisie comptable, filtres, export et parcours de validation.")
 @RestController
 @RequestMapping("/api/ecritures")
 public class EcritureController {
@@ -53,6 +61,13 @@ public class EcritureController {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Operation(operationId = "ecriture_getEcrituresWithExercisesByExerciseAndCabinet_get_filter", summary = "Filtrer et paginer les écritures",
+            description = "cabinetId et dossierId sont obligatoires. Les filtres se combinent avec ET ; compte, libellé, débit et crédit doivent correspondre à la même ligne. Les recherches textuelles sont partielles et insensibles à la casse ; % et _ sont littéraux. Avec des filtres de lignes, seules les lignes correspondantes sont retournées. Pagination par écriture, tri par date puis ID croissants. status permet de limiter à VERIFIED ou UNVERIFIED.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "403", description = "Accès refusé ou compte indisponible")
+    })
     @GetMapping("/filter")
     public ResponseEntity<Page<EcritureDTO>> getEcrituresWithExercisesByExerciseAndCabinet(
             @RequestParam(value = "exerciseId", required = false) Long exerciseId,
@@ -106,6 +121,8 @@ public class EcritureController {
     }
 
     // Fetch Ecritures by Piece ID
+    @Operation(operationId = "ecriture_getEcrituresByPieceId_get_piece_pieceId", summary = "Lister les écritures d’une pièce",
+            description = "Retourne les écritures et leurs lignes associées à la pièce demandée.")
     @GetMapping("/piece/{pieceId}")
     public ResponseEntity<List<Ecriture>> getEcrituresByPieceId(@PathVariable("pieceId") Long pieceId) {
         List<Ecriture> ecritures = ecritureService.getEcrituresByPieceId(
@@ -113,6 +130,13 @@ public class EcritureController {
         return ResponseEntity.ok(ecritures);
     }
 
+    @Operation(operationId = "ecriture_updateEcriture_put_id", summary = "Modifier une écriture",
+            description = "Champs acceptés : journal (nom dans le dossier), entryDate (yyyy-MM-dd), line (tableau de lignes). Les autres clés sont ignorées. La modification remet le statut à UNVERIFIED.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @PutMapping("/{id}")
     public ResponseEntity<?> updateEcriture(@PathVariable Long id, @RequestBody Map<String, Object> updates) {
         try {
@@ -159,6 +183,13 @@ public class EcritureController {
         }
     }
 
+    @Operation(operationId = "ecriture_deleteEcritures_delete_delete", summary = "Supprimer plusieurs écritures",
+            description = "Le corps JSON est un tableau d’identifiants d’écritures. Retourne un message de confirmation.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @DeleteMapping("/delete")
     public ResponseEntity<String> deleteEcritures(@RequestBody List<Long> ecritureIds) {
         try {
@@ -172,6 +203,8 @@ public class EcritureController {
         }
     }
 
+    @Operation(operationId = "ecriture_updateCompte_put_update_compte", summary = "Changer le compte de plusieurs lignes",
+            description = "Le paramètre account est l’ID du compte, sous forme de chaîne. Le tableau JSON contient des IDs de LIGNES, malgré le nom interne ecritureIds. Les écritures parentes repassent à UNVERIFIED.")
     @PutMapping("/update-compte")
     public ResponseEntity<String> updateCompte(
             @RequestParam("account") String account,
@@ -180,6 +213,15 @@ public class EcritureController {
         return ResponseEntity.ok("Compte updated successfully");
     }
 
+    @Operation(operationId = "ecriture_getEcritureDetails_get_ecritures_ecritureId", summary = "Consulter une écriture et sa navigation",
+            description = "Retourne les lignes, le journal, la pièce et le dossier, ainsi que status, nextEcritureId et isLast. Le prochain ID est une autre écriture UNVERIFIED du même dossier : ID supérieur le plus petit, sinon retour au premier ID inférieur. Tous les exercices et journaux du dossier sont concernés, indépendamment des filtres de liste. Utiliser uniquement nextEcritureId renvoyé par le serveur et recharger le détail à chaque navigation ; un autre utilisateur peut avoir validé la cible entre-temps. Consulter une écriture ne la valide pas. isLast signifie qu’il ne reste aucune AUTRE écriture non validée ; il peut être true avant de valider l’écriture courante. Aucun ID précédent n’est fourni.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "401", description = "Authentification ou identifiants invalides"),
+        @ApiResponse(responseCode = "403", description = "Accès refusé ou compte indisponible"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable")
+    })
     @GetMapping("/ecritures/{ecritureId}")
     public ResponseEntity<EcritureDTO> getEcritureDetails(@PathVariable Long ecritureId) {
         EcritureDTO ecritureDetails = ecritureService.getEcritureDetails(
@@ -187,11 +229,29 @@ public class EcritureController {
         return ResponseEntity.ok(ecritureDetails);
     }
 
+    @Operation(operationId = "ecriture_verifyEcriture_patch_ecritures_ecritureId_verify", summary = "Marquer une écriture comme validée",
+            description = "Sans corps de requête. Opération idempotente avec contrôle d’accès au dossier, sauf accès administrateur PACIOLI. Retourne le détail et la navigation actualisés. Si tout est validé : nextEcritureId=null et isLast=true. Les montants et le statut de la pièce ne changent pas.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "401", description = "Authentification ou identifiants invalides"),
+        @ApiResponse(responseCode = "403", description = "Accès refusé ou compte indisponible"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable")
+    })
     @PatchMapping("/ecritures/{ecritureId}/verify")
     public ResponseEntity<EcritureDTO> verifyEcriture(@PathVariable Long ecritureId) {
         return ResponseEntity.ok(ecritureService.verifyEcriture(ecritureId));
     }
 
+    @Operation(operationId = "ecriture_unverifyEcriture_patch_ecritures_ecritureId_unverify", summary = "Annuler la validation d’une écriture",
+            description = "Sans corps de requête. Opération idempotente : remet le statut à UNVERIFIED et retourne le détail avec la navigation actualisée. Les montants, lignes et statut de pièce restent inchangés. Requiert l’accès au dossier ou le rôle PACIOLI.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "401", description = "Authentification ou identifiants invalides"),
+        @ApiResponse(responseCode = "403", description = "Accès refusé ou compte indisponible"),
+        @ApiResponse(responseCode = "404", description = "Ressource introuvable")
+    })
     @PatchMapping("/ecritures/{ecritureId}/unverify")
     public ResponseEntity<EcritureDTO> unverifyEcriture(@PathVariable Long ecritureId) {
         return ResponseEntity.ok(ecritureService.unverifyEcriture(ecritureId));
@@ -207,6 +267,13 @@ public class EcritureController {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
     }
 
+    @Operation(operationId = "ecriture_updateEcriture_put_lines_ecritureId", summary = "Modifier une écriture et ses lignes",
+            description = "Reçoit un EcritureDTO avec entryDate, journal.id et les lignes. La date et le journal sont obligatoires ; les débits et crédits doivent être équilibrés selon la précision du dossier. Les données de conversion sont prises en charge. Une modification remet le statut à UNVERIFIED. Les champs status, nextEcritureId et isLast sont en lecture seule.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Opération réussie"),
+        @ApiResponse(responseCode = "400", description = "Paramètre ou contenu invalide"),
+        @ApiResponse(responseCode = "500", description = "Erreur interne ; le corps dépend du gestionnaire d’erreurs")
+    })
     @PutMapping("/lines/{ecritureId}")
     public ResponseEntity<String> updateEcriture(
             @PathVariable Long ecritureId,
@@ -299,6 +366,8 @@ public class EcritureController {
         return line;
     }
 
+    @Operation(operationId = "ecriture_exportEcritures_get_export", summary = "Exporter les écritures filtrées en JSON",
+            description = "Retourne un tableau EcritureExportDTO, pas un fichier Excel. Filtrage par dossier, exercice, journal, dates et statut. status=VERIFIED sélectionne les écritures validées, status=UNVERIFIED les non validées ; omettre status pour toutes les écritures. endDate vaut la date du jour si omise. Requiert l’accès au dossier.")
     @GetMapping("/export")
     public List<EcritureExportDTO> exportEcritures(
             @RequestParam("dossierId") Long dossierId,

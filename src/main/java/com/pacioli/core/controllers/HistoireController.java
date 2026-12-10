@@ -1,5 +1,12 @@
 package com.pacioli.core.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+
+
 import com.pacioli.core.services.HistoireService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -11,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 
 @Slf4j
+@Tag(name = "Historique comptable", description = "Import de fichiers historiques vers le service IA.")
 @RestController
 @RequestMapping("/api/histoire")
 @RequiredArgsConstructor
@@ -26,6 +34,8 @@ public class HistoireController {
      * @param request HTTP request to extract the full path
      * @return Success response or error details
      */
+    @Operation(operationId = "histoire_uploadHistorique_put", summary = "Importer un historique comptable",
+            description = "Route historique à suffixe libre : utiliser /api/histoire/{dossierId}/nom-du-fichier. Envoyer file et fileType en multipart/form-data. Le dossier est extrait du premier segment du suffixe. La réponse est le JSON renvoyé par le service IA.")
     @PutMapping(value = "/**", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<?> uploadHistorique(
             @RequestParam("file") MultipartFile file,
@@ -86,6 +96,8 @@ public class HistoireController {
     /**
      * Simple GET method for testing CORS
      */
+    @Operation(operationId = "histoire_testEndpoint_get_test", summary = "Vérifier la disponibilité de la route historique",
+            description = "Retourne un message texte ; cette route nécessite un JWT comme les autres routes métier.")
     @GetMapping("/test")
     public ResponseEntity<String> testEndpoint() {
         return ResponseEntity.ok("Histoire endpoint is working!");

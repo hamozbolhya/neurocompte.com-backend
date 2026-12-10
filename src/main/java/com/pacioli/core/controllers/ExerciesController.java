@@ -1,5 +1,12 @@
 package com.pacioli.core.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.media.Content;
+
+
 import com.pacioli.core.DTO.ExerciseRequest;
 import com.pacioli.core.models.Exercise;
 import com.pacioli.core.repositories.UserRepository;
@@ -17,6 +24,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 @Slf4j
+@Tag(name = "Exercices", description = "Périodes comptables rattachées aux dossiers et cabinets.")
 @RestController
 @RequestMapping("/api/exercises")
 public class ExerciesController {
@@ -33,6 +41,8 @@ public class ExerciesController {
         this.exerciseService = exerciseService;
     }
 
+    @Operation(operationId = "exercies_getExercisesByCabinetId_get_cabinet_cabinetId", summary = "Lister les exercices d’un cabinet",
+            description = "Retourne les exercices associés au cabinet demandé.")
     @GetMapping("/cabinet/{cabinetId}")
     public ResponseEntity<List<Exercise>> getExercisesByCabinetId(@PathVariable Long cabinetId) {
         List<Exercise> exercises = exerciseService.getExercisesByCabinetId(
@@ -41,6 +51,8 @@ public class ExerciesController {
     }
 
 
+    @Operation(operationId = "exercies_getExercisesByDossier_get_exercice_by_dossier_dossierId", summary = "Lister les exercices d’un dossier",
+            description = "Contrôle l’accès au dossier avant de retourner ses exercices.")
     @GetMapping("/exercice-by-dossier/{dossierId}")
     public ResponseEntity<List<Exercise>> getExercisesByDossier(@PathVariable Long dossierId,
                                                                 @AuthenticationPrincipal org.springframework.security.core.userdetails.User principal) {
@@ -64,6 +76,8 @@ public class ExerciesController {
         return ResponseEntity.ok(exercises);
     }
 
+    @Operation(operationId = "exercies_createExercisesForDossier_post_dossier_dossierId", summary = "Créer plusieurs exercices dans un dossier",
+            description = "Le corps est un tableau de périodes startDate/endDate au format yyyy-MM-dd avec un indicateur active.")
     @PostMapping("/dossier/{dossierId}")
     public ResponseEntity<List<Exercise>> createExercisesForDossier(
             @PathVariable Long dossierId,
